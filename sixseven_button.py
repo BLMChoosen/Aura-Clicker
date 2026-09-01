@@ -4,7 +4,7 @@ import math
 import pygame
 
 import settings as cfg
-from util import load_font, smoothstep
+from util import load_font, smoothstep, lerp
 
 _OMEGA = cfg.BOB_HZ * math.tau      # angular frequency of the bob, rad/s
 
@@ -68,11 +68,14 @@ class SixSevenButton:
         cx, cy = self.center.x, self.center.y
         press = smoothstep(self.press)
         squash = 1.0 - cfg.PRESS_SQUASH * press
+        e = smoothstep(self.energy)
 
         body = pygame.Rect(0, 0, int(self.radius * 2), int(self.radius * 2 * squash))
         body.center = (int(cx), int(cy))
+        rim = tuple(round(lerp(a, b, e)) for a, b in zip(cfg.BUTTON_RIM, cfg.BUTTON_RIM_HOT))
+        rim_w = round(lerp(cfg.BUTTON_RIM_WIDTH, cfg.BUTTON_RIM_WIDTH_HOT, e))
         pygame.draw.ellipse(surface, cfg.BUTTON_BODY_HOVER if self.hovered else cfg.BUTTON_BODY, body)
-        pygame.draw.ellipse(surface, cfg.BUTTON_RIM, body, cfg.BUTTON_RIM_WIDTH)
+        pygame.draw.ellipse(surface, rim, body, rim_w)
 
         for glyph, phase, dx in ((self._six, cfg.BOB_PHASE_SIX, -cfg.DIGIT_SPREAD),
                                  (self._seven, cfg.BOB_PHASE_SEVEN, cfg.DIGIT_SPREAD)):

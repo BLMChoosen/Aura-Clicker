@@ -63,8 +63,10 @@ def make_vertical_gradient(size, top, bottom):
     return surf
 
 
-def make_radial_glow(radius, color, steps=48, falloff=2.2):
-    """A soft circular glow on a transparent surface. Built once, reused each frame."""
+def make_radial_glow(radius, color, steps=64, falloff=2.6):
+    """A soft circular glow (opaque-ish centre -> transparent edge) on its own
+    surface. Built once; per-frame brightness is applied by the caller with
+    ``draw_alpha``."""
     surf = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
     center = (radius, radius)
     for i in range(steps, 0, -1):

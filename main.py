@@ -35,6 +35,9 @@ class Game:
         self.aura = 0
         self.aura_pop = 0.0
         self.gains = []
+        self._gain_anchor = (center[0], center[1] - cfg.BUTTON_RADIUS - 10)
+        self._pending_gain = 0
+        self._gain_timer = 0.0
 
         self.aura_font = load_font(cfg.AURA_FONT_SIZE)
         self.label_font = load_font(cfg.LABEL_FONT_SIZE)
@@ -58,26 +61,35 @@ class Game:
                 if event.key == pygame.K_ESCAPE:
                     self.running = False
                 elif event.key == pygame.K_SPACE:
-                    self.do_click((self.button.center.x,
-                                   self.button.center.y - self.button.radius * 0.55))
+                    self.do_click()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if self.button.contains(event.pos):
-                    self.do_click(event.pos)
+                    self.do_click()
 
-    def do_click(self, pos):
+    def do_click(self):
         self.aura += cfg.AURA_PER_CLICK
         self.aura_pop = 1.0
         self.button.click()
-        self.gains.append(GainText(pos, cfg.AURA_PER_CLICK, self.gain_font))
+        # Fast clicks accumulate into one "+N" pop-up instead of an unreadable
+        # stack (see _spawn_gains); the bob and the counter give the per-click kick.
+        self._pending_gain += cfg.AURA_PER_CLICK
 
     # -- update -------------------------------------------------------
     def update(self, dt):
         self.button.update(dt, pygame.mouse.get_pos())
         self.glow.update(dt)
         self.aura_pop = max(0.0, self.aura_pop - dt / cfg.AURA_POP_DECAY_TIME)
+        self._spawn_gains(dt)
         for g in self.gains:
             g.update(dt)
         self.gains = [g for g in self.gains if not g.done]
+
+    def _spawn_gains(self, dt):
+        self._gain_timer = max(0.0, self._gain_timer - dt)
+        if self._pending_gain and self._gain_timer == 0.0:
+            self.gains.append(GainText(self._gain_anchor, self._pending_gain, self.gain_font))
+            self._pending_gain = 0
+            self._gain_timer = cfg.GAIN_TEXT_INTERVAL
 
     # -- draw ---------------------------------------------------------
     def draw(self):

@@ -15,14 +15,16 @@ BACKGROUND_BOTTOM = (7, 5, 14)    # nearly black
 # --- the "six seven" button ----------------------------------------------
 BUTTON_CENTER_Y = 0.58         # fraction of the window height
 BUTTON_RADIUS = 132
-BUTTON_BODY = (40, 30, 70)
-BUTTON_BODY_HOVER = (54, 41, 94)
-BUTTON_RIM = (129, 97, 201)
+BUTTON_BODY = (30, 22, 52)
+BUTTON_BODY_HOVER = (44, 33, 74)
+BUTTON_RIM = (123, 92, 194)
+BUTTON_RIM_HOT = (206, 178, 255)   # rim colour at full energy
 BUTTON_RIM_WIDTH = 6
+BUTTON_RIM_WIDTH_HOT = 11          # rim width at full energy
 
 DIGIT_COLOR = (244, 240, 255)
-DIGIT_FONT_SIZE = 132
-DIGIT_SPREAD = 74              # px from the button centre to each digit's centre
+DIGIT_FONT_SIZE = 140
+DIGIT_SPREAD = 78              # px from the button centre to each digit's centre
 
 # --- the bob animation (the important part) -------------------------------
 # The two digits ride ONE sine wave. Its phase is driven purely by an ever-
@@ -43,17 +45,18 @@ PRESS_SQUASH = 0.09           # fraction the button flattens on a press
 
 # --- aura glow ---------------------------------------------------------
 GLOW_COLOR = (150, 98, 240)
-GLOW_RADIUS = 240
-GLOW_IDLE_ALPHA = 42
-GLOW_ACTIVE_ALPHA = 180
+GLOW_RADIUS = 225
+GLOW_IDLE_ALPHA = 40          # peak alpha of the halo at rest
+GLOW_ACTIVE_ALPHA = 104       # peak alpha of the halo while clicking
 GLOW_BREATH_HZ = 0.22
 
 # --- floating "+aura" numbers ---------------------------------------
 GAIN_TEXT_COLOR = (151, 255, 191)
-GAIN_TEXT_FONT_SIZE = 32
-GAIN_TEXT_LIFETIME = 0.9      # s
-GAIN_TEXT_RISE = 80           # px/s upward
-GAIN_TEXT_DRIFT = 26          # px/s of random horizontal drift
+GAIN_TEXT_FONT_SIZE = 34
+GAIN_TEXT_INTERVAL = 0.11     # min seconds between pop-ups (fast clicks accumulate)
+GAIN_TEXT_LIFETIME = 0.7      # s
+GAIN_TEXT_RISE = 104          # px/s upward
+GAIN_TEXT_DRIFT = 30          # px/s of random horizontal drift
 
 # --- HUD -------------------------------------------------------------
 HUD_COLOR = (238, 234, 250)

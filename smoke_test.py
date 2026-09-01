@@ -26,7 +26,7 @@ def run():
     assert game.aura == 0
 
     # 2. a click adds aura and energises the bob
-    game.do_click(btn.center)
+    game.do_click()
     assert game.aura == cfg.AURA_PER_CLICK
     game.update(1 / 60)
     assert btn.charge > 0.0
@@ -36,7 +36,7 @@ def run():
     t0 = btn.anim_time
     n = 120
     for _ in range(n):
-        game.do_click(btn.center)          # click every single frame
+        game.do_click()                    # click every single frame
         game.update(1 / 60)
     expected = t0 + n * (1 / 60)
     assert abs(btn.anim_time - expected) < 1e-6, (btn.anim_time, expected)

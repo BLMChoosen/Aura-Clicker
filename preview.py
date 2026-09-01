@@ -34,7 +34,7 @@ def main():
 
     # simulate ~1.5 s of steady clicking (~12 clicks/s)
     for _ in range(18):
-        game.do_click(game.button.center)
+        game.do_click()
         _advance(game, 1 / 12)
     game.draw()
     pygame.image.save(game.screen, os.path.join(out, "aura_clicking.png"))
