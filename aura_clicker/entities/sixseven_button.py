@@ -3,8 +3,8 @@ import math
 
 import pygame
 
-import settings as cfg
-from util import load_font, smoothstep, lerp
+from aura_clicker.config import settings as cfg
+from aura_clicker.utils import lerp, load_font, smoothstep
 
 _OMEGA = cfg.BOB_HZ * math.tau      # angular frequency of the bob, rad/s
 

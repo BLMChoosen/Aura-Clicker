@@ -1,6 +1,6 @@
 """Render a few frames to PNG so you can eyeball the look without a window.
 
-    python preview.py [OUT_DIR]
+    python tools/preview.py [OUT_DIR]
 
 Writes aura_idle.png, aura_clicking.png and aura_clicking2.png.
 """
@@ -10,9 +10,11 @@ import sys
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 import pygame  # noqa: E402
 
-from main import Game  # noqa: E402
+from aura_clicker.app import Game  # noqa: E402
 
 STEP = 1 / 60
 

@@ -50,23 +50,43 @@ the swing*. Hammer the button 60x a second and the motion stays one unbroken
 sine wave; stop and it eases back to rest. The `6` uses phase `0` and the `7`
 uses phase `π`, so they're always in opposition — the scale gesture.
 
-`smoke_test.py` asserts this invariant directly (run `python smoke_test.py`).
+`tests/test_smoke.py` asserts this invariant directly (run `pytest`, or
+`python tests/test_smoke.py`).
 
 ## Project layout
 
-| file | what's in it |
-|------|--------------|
-| `main.py`             | `Game`: the loop, input, HUD |
-| `sixseven_button.py`  | `SixSevenButton`: hit-testing + the two-digit bob |
-| `effects.py`          | `AuraGlow`, `GainText` (the floating `+aura`) |
-| `util.py`             | fonts, easing, gradient / glow builders |
-| `settings.py`         | every tunable number, grouped and commented |
-| `smoke_test.py`       | headless invariant checks |
-| `preview.py`          | render a few frames to PNG |
+Modular package — one concern per module, each a seam you can extend without
+touching the rest.
+
+```
+main.py                     launcher  (== python -m aura_clicker)
+aura_clicker/
+  app.py                    Game: window, loop, input, wiring
+  config/settings.py        every tunable number, grouped and commented
+  entities/
+    sixseven_button.py      SixSevenButton: hit-testing + the two-digit bob
+  effects/
+    aura_glow.py            AuraGlow: the halo behind the button
+    gain_text.py            GainText: one floating "+aura" number
+    gain_emitter.py         GainEmitter: coalesces fast clicks, owns the pool
+  systems/
+    economy.py              Economy: aura balance, per-click / per-second
+  ui/
+    hud.py                  Hud: AURA label, counter, hint line
+  utils/
+    easing.py               clamp / smoothstep / lerp  (pure maths)
+    fonts.py                font loading + cache
+    render.py               gradient / glow builders, alpha-correct blitting
+assets/                     fonts / images / sounds  (source art, tracked)
+tests/test_smoke.py         headless invariant checks
+tools/preview.py            render a few frames to PNG
+```
 
 ## Where it goes next
 
 The obvious Cookie-Clicker directions: an upgrade / building panel that grants
 passive aura-per-second, save/load, number abbreviations (`1.2K`, `3.4M`),
 golden-cookie-style random "aura +10000" bonuses, sound. The structure is set up
-for it — new systems get their own module and hang off `Game`.
+for it — each is a new module under `systems/` (or `ui/`, `effects/`) that hangs
+off `Game`. `Economy` already carries `per_click` / `per_second` knobs and
+accrues passive aura, so upgrades and save/load are additive.

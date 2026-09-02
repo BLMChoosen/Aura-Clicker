@@ -1,21 +1,26 @@
-"""Headless sanity check -- opens no window, asserts the core invariants.
+"""Headless sanity checks -- open no window, assert the core invariants.
 
-    python smoke_test.py
+    pytest              # or:  python tests/test_smoke.py
 
-The one that matters most is #3: a click must never rewind the bob.
+The one that matters most is the oscillator invariant: a click must never rewind
+the bob, however fast you spam it.
 """
 import os
+import sys
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
-import pygame  # noqa: E402  (must come after the env vars above)
+if __package__ in (None, ""):        # allow `python tests/test_smoke.py`
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import settings as cfg  # noqa: E402
-from main import Game  # noqa: E402
+import pygame  # noqa: E402
+
+from aura_clicker.app import Game  # noqa: E402
+from aura_clicker.config import settings as cfg  # noqa: E402
 
 
-def run():
+def test_core_invariants():
     game = Game()
     btn = game.button
 
@@ -57,15 +62,14 @@ def run():
     assert abs(dy6 - dy7) > 1.0, (dy6, dy7)      # genuinely separated
     assert rot6 * rot7 <= 0.0, (rot6, rot7)
 
-    # 6. gains expire (no unbounded list growth)
+    # 6. gain pop-ups expire (no unbounded list growth)
     for _ in range(120):
         game.update(1 / 60)
-    assert game.gains == []
+    assert game.gains.items == ()
 
-    print("smoke test OK")
-    print(f"  aura={game.aura}  anim_time={btn.anim_time:.3f}s  energy={btn.energy:.4f}")
     pygame.quit()
 
 
 if __name__ == "__main__":
-    run()
+    test_core_invariants()
+    print("smoke test OK")

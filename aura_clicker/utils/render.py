@@ -1,38 +1,7 @@
-"""Small stateless pygame helpers (fonts, easing, gradients, alpha blitting)."""
+"""Surface builders (gradient, glow) and alpha-correct blitting."""
 import pygame
 
-_font_cache = {}
-
-
-def load_font(size):
-    """A chunky sans if the OS has one, else pygame's bundled default font."""
-    if size not in _font_cache:
-        path = None
-        for name in ("Arial Black", "Impact", "Franklin Gothic Heavy",
-                     "Verdana", "Arial", "DejaVu Sans", "Liberation Sans"):
-            path = pygame.font.match_font(name)
-            if path:
-                break
-        _font_cache[size] = pygame.font.Font(path, size)
-    return _font_cache[size]
-
-
-def clear_font_cache():
-    _font_cache.clear()
-
-
-def clamp(x, lo, hi):
-    return lo if x < lo else hi if x > hi else x
-
-
-def smoothstep(x):
-    """0..1 -> 0..1 with zero slope at both ends (Hermite)."""
-    x = clamp(x, 0.0, 1.0)
-    return x * x * (3.0 - 2.0 * x)
-
-
-def lerp(a, b, t):
-    return a + (b - a) * t
+from aura_clicker.utils.easing import clamp, lerp
 
 
 def draw_alpha(dest, src, center, alpha):

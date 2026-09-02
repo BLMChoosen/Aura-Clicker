@@ -1,7 +1,144 @@
+# ─────────────────────────────────────────────────────────────
+# Aura Clicker — .gitignore
+# ─────────────────────────────────────────────────────────────
+
+# ── Python bytecode / caches ──────────────────────────────────
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+*.pyd
+
+# ── Virtual environments ──────────────────────────────────────
 .venv/
 venv/
+env/
+ENV/
+.python-version
+.pdm.toml
+.pdm-python
+Pipfile.lock
+poetry.lock
+uv.lock
+
+# ── Packaging / distribution ──────────────────────────────────
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+wheels/
+pip-wheel-metadata/
+MANIFEST
+
+# ── Frozen / bundled builds (PyInstaller, cx_Freeze, Nuitka, briefcase) ─
+*.spec
+*.manifest
+*.exe
+*.app/
+*.dmg
+*.msi
+*.AppImage
+*.build/
+*.dist/
+*.onefile-build/
+__nuitka__/
+
+# ── Test / coverage / type-check / lint caches ────────────────
+.pytest_cache/
+.tox/
+.nox/
+.cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.hypothesis/
+.mypy_cache/
+.dmypy.json
+.pyre/
+.pytype/
+.ruff_cache/
+
+# ── Generated preview / debug renders ─────────────────────────
+# preview.py and ad-hoc debugging dump frames here
 *.png
-!docs/*.png
+*.gif
+*.mp4
+*.webm
+/renders/
+/screenshots/
+/preview_frames/
+# ...but keep hand-authored art and docs images
+!assets/**
+!docs/**
+
+# ── Game runtime data (never commit player state) ─────────────
+*.save
+*.sav
+saves/
+savegame*
+*.profile
+config.local.*
+settings.local.*
+*.db
+*.sqlite
+*.sqlite3
+
+# ── Logs / crash dumps / profiling ───────────────────────────
+*.log
+logs/
+crash-*.txt
+*.prof
+*.pstats
+*.lprof
+profile_output*/
+
+# ── Generated / imported asset pipeline output ────────────────
+# Source art lives in assets/ (tracked). Derived files do not.
+*.pyc
+/assets/**/*.import
+*.atlas
+*.pack
+/build_assets/
+/dist_assets/
+*.spritesheet.json
+
+# ── Localization compiled catalogs ───────────────────────────
+*.mo
+
+# ── Secrets / environment / deploy ──────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.*
+itch-butler-creds*
+steam_appid.txt
+
+# ── CI / tooling scratch ─────────────────────────────────────
 .DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json.example
+*.sublime-project
+*.sublime-workspace
+
+# ── Node (if a web build / landing site / asset tooling is added) ─
+node_modules/
+npm-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ── Scratch / local-only ─────────────────────────────────────
+/scratch/
+/tmp/
+/.local/
+TODO.local.md

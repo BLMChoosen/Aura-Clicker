@@ -1,0 +1,26 @@
+"""Stateless pygame helpers, grouped by concern.
+
+``easing``  clamp / smoothstep / lerp -- pure maths, no pygame
+``fonts``   font loading + cache
+``render``  gradient / glow builders and alpha-correct blitting
+
+Re-exported here so callers can just ``from aura_clicker.utils import smoothstep``.
+"""
+from aura_clicker.utils.easing import clamp, lerp, smoothstep
+from aura_clicker.utils.fonts import clear_font_cache, load_font
+from aura_clicker.utils.render import (
+    draw_alpha,
+    make_radial_glow,
+    make_vertical_gradient,
+)
+
+__all__ = [
+    "clamp",
+    "lerp",
+    "smoothstep",
+    "clear_font_cache",
+    "load_font",
+    "draw_alpha",
+    "make_radial_glow",
+    "make_vertical_gradient",
+]
