@@ -18,17 +18,23 @@ class Hud:
     def update(self, dt):
         self._pop = max(0.0, self._pop - dt / cfg.AURA_POP_DECAY_TIME)
 
-    def draw(self, surface, aura):
-        w, h = cfg.WINDOW_SIZE
+    def draw(self, surface, aura, per_second=0.0):
+        cx = cfg.SCENE_WIDTH // 2
+        h = cfg.WINDOW_SIZE[1]
 
         label = self.label_font.render("AURA", True, cfg.HUD_DIM)
-        surface.blit(label, label.get_rect(midtop=(w // 2, 24)))
+        surface.blit(label, label.get_rect(midtop=(cx, 24)))
 
         num = self.aura_font.render(f"{aura:,}", True, cfg.HUD_COLOR)
         scale = 1.0 + cfg.AURA_POP_SCALE * smoothstep(self._pop)
         if scale > 1.001:
             num = pygame.transform.rotozoom(num, 0.0, scale)
-        surface.blit(num, num.get_rect(midtop=(w // 2, 46)))
+        num_rect = num.get_rect(midtop=(cx, 46))
+        surface.blit(num, num_rect)
+
+        if per_second > 0:
+            rate = self.label_font.render(f"+{per_second:,.1f}/s", True, cfg.GAIN_TEXT_COLOR)
+            surface.blit(rate, rate.get_rect(midtop=(cx, num_rect.bottom + 2)))
 
         hint = self.label_font.render("click the six seven  ·  farm aura", True, cfg.HUD_DIM)
-        surface.blit(hint, hint.get_rect(midbottom=(w // 2, h - 20)))
+        surface.blit(hint, hint.get_rect(midbottom=(cx, h - 20)))

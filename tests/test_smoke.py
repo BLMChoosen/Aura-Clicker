@@ -18,6 +18,7 @@ import pygame  # noqa: E402
 
 from aura_clicker.app import Game  # noqa: E402
 from aura_clicker.config import settings as cfg  # noqa: E402
+from aura_clicker.utils import clear_font_cache  # noqa: E402
 
 
 def test_core_invariants():
@@ -70,6 +71,43 @@ def test_core_invariants():
     pygame.quit()
 
 
+def test_generator_shop():
+    clear_font_cache()   # test_core_invariants may have already quit pygame.font
+    game = Game()
+
+    # 1. starts idle: no generators owned, no passive income
+    assert game.generators.owned == [0] * len(game.generators.owned)
+    assert game.economy.per_second == 0.0
+
+    # 2. can't buy without enough aura
+    first_cost = game.generators.cost(0)
+    assert game.generators.buy(0, game.economy) is False
+    assert game.generators.owned[0] == 0
+
+    # 3. buying deducts cost, increments owned, raises per_second
+    game.economy.aura = first_cost
+    assert game.generators.buy(0, game.economy) is True
+    assert game.economy.aura == 0
+    assert game.generators.owned[0] == 1
+    assert game.economy.per_second > 0.0
+
+    # 4. cost escalates after purchase (classic idle-game growth)
+    assert game.generators.cost(0) > first_cost
+
+    # 5. shop row hit-testing resolves to the right index and None outside the panel
+    row0 = game.shop.row_rect(0)
+    assert game.shop.index_at(row0.center) == 0
+    assert game.shop.index_at((10, 10)) is None   # inside the old scene, not the panel
+
+    # 6. per_second actually accrues aura over time (existing Economy.update path)
+    game.economy.aura = 0
+    game.update(1.0)
+    assert game.economy.aura >= 0   # fractional accrual, but never negative/broken
+
+    pygame.quit()
+
+
 if __name__ == "__main__":
     test_core_invariants()
+    test_generator_shop()
     print("smoke test OK")

@@ -10,8 +10,8 @@ import pygame
 from aura_clicker.config import settings as cfg
 from aura_clicker.effects import AuraGlow, GainEmitter
 from aura_clicker.entities import SixSevenButton
-from aura_clicker.systems import Economy
-from aura_clicker.ui import Hud
+from aura_clicker.systems import Economy, Generators
+from aura_clicker.ui import Hud, Shop
 from aura_clicker.utils import make_vertical_gradient
 
 
@@ -23,8 +23,8 @@ class Game:
         self.clock = pygame.time.Clock()
         self.running = True
 
-        w, h = cfg.WINDOW_SIZE
-        center = (w // 2, int(h * cfg.BUTTON_CENTER_Y))
+        h = cfg.WINDOW_SIZE[1]
+        center = (cfg.SCENE_WIDTH // 2, int(h * cfg.BUTTON_CENTER_Y))
 
         # -- scene ----------------------------------------------------------
         self.background = make_vertical_gradient(cfg.WINDOW_SIZE, cfg.BACKGROUND_TOP,
@@ -35,7 +35,9 @@ class Game:
 
         # -- systems + overlay -------------------------------------------
         self.economy = Economy()
+        self.generators = Generators()
         self.hud = Hud()
+        self.shop = Shop()
 
     @property
     def aura(self):
@@ -63,6 +65,10 @@ class Game:
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if self.button.contains(event.pos):
                     self.do_click()
+                else:
+                    index = self.shop.index_at(event.pos)
+                    if index is not None:
+                        self.buy_generator(index)
 
     def do_click(self):
         gain = self.economy.click()
@@ -72,6 +78,10 @@ class Game:
         # and the counter swell give the per-click kick.
         self.gains.add(gain)
 
+    def buy_generator(self, index):
+        if self.generators.buy(index, self.economy):
+            self.shop.flash(index)
+
     # -- update -------------------------------------------------------
     def update(self, dt):
         self.economy.update(dt)
@@ -79,6 +89,7 @@ class Game:
         self.glow.update(dt)
         self.gains.update(dt)
         self.hud.update(dt)
+        self.shop.update(dt)
 
     # -- draw ---------------------------------------------------------
     def draw(self):
@@ -87,4 +98,5 @@ class Game:
         self.glow.draw(s, self.button.energy)
         self.button.draw(s)
         self.gains.draw(s)
-        self.hud.draw(s, self.economy.aura)
+        self.hud.draw(s, self.economy.aura, self.economy.per_second)
+        self.shop.draw(s, self.generators, self.economy)

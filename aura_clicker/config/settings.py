@@ -6,7 +6,10 @@ so it is safe to import from anywhere.
 import math
 
 # --- window ----------------------------------------------------------------
-WINDOW_SIZE = (900, 640)
+SCENE_WIDTH = 900              # width of the original click scene; button/HUD
+                                # centre on this, not on the full WINDOW_SIZE
+SHOP_PANEL_WIDTH = 280
+WINDOW_SIZE = (SCENE_WIDTH + SHOP_PANEL_WIDTH, 640)
 WINDOW_TITLE = "Aura Clicker"
 FPS = 60                       # motion is dt-based, so this is only a cap
 BACKGROUND_TOP = (26, 17, 46)     # deep violet
@@ -68,3 +71,21 @@ AURA_POP_SCALE = 0.16         # how much the counter swells on a gain
 
 # --- gameplay ------------------------------------------------------
 AURA_PER_CLICK = 1
+
+# --- generator shop panel --------------------------------------------
+SHOP_PANEL_X = SCENE_WIDTH
+SHOP_PANEL_MARGIN = 14
+SHOP_PANEL_BG = (18, 13, 32)
+SHOP_PANEL_BORDER = (60, 46, 92)
+SHOP_TITLE_FONT_SIZE = 24
+SHOP_NAME_FONT_SIZE = 15
+SHOP_DETAIL_FONT_SIZE = 14
+SHOP_ROW_HEIGHT = 50
+SHOP_ROW_GAP = 4
+SHOP_ROW_TOP = 56
+SHOP_ROW_AFFORDABLE_BG = (44, 33, 74)
+SHOP_ROW_AFFORDABLE_TEXT = (238, 234, 250)
+SHOP_ROW_UNAFFORDABLE_BG = (26, 20, 42)
+SHOP_ROW_UNAFFORDABLE_TEXT = (110, 100, 134)
+SHOP_ROW_FLASH_COLOR = (151, 255, 191)
+SHOP_FLASH_DECAY_TIME = 0.35
