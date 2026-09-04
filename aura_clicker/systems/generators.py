@@ -1,9 +1,13 @@
 """The 10 passive generators ("Brainrots Italianos") and their purchase logic.
 
-Each generator is a tiered, always-on aura source: buying one raises
-Economy.per_second permanently. Cost grows exponentially per unit owned
-(classic idle-game curve), so early tiers are cheap/weak and late tiers are
-expensive/strong.
+Each generator is a tiered, always-on aura source. Cost grows exponentially per
+unit owned (classic idle-game curve), so early tiers are cheap/weak and late
+tiers are expensive/strong.
+
+``buy`` only deducts cost and increments ``owned`` -- it does NOT touch
+``Economy.per_second`` directly (Mewing/Phonks multipliers mean per_second must
+be recomputed from scratch). Callers must call ``Economy.recalculate(...)``
+after a successful buy.
 """
 import math
 from dataclasses import dataclass
@@ -46,11 +50,14 @@ class Generators:
         return economy.aura >= self.cost(index)
 
     def buy(self, index, economy):
-        """Attempt to buy one unit of generator `index`. Returns True on success."""
+        """Attempt to buy one unit of generator `index`. Returns True on success.
+
+        Does not update economy.per_second -- call economy.recalculate(...)
+        afterward (see module docstring).
+        """
         price = self.cost(index)
         if economy.aura < price:
             return False
         economy.aura -= price
         self.owned[index] += 1
-        economy.per_second += GENERATOR_DEFS[index].yield_per_unit
         return True

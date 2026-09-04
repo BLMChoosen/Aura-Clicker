@@ -8,7 +8,7 @@ import math
 # --- window ----------------------------------------------------------------
 SCENE_WIDTH = 900              # width of the original click scene; button/HUD
                                 # centre on this, not on the full WINDOW_SIZE
-SHOP_PANEL_WIDTH = 280
+SHOP_PANEL_WIDTH = 320
 WINDOW_SIZE = (SCENE_WIDTH + SHOP_PANEL_WIDTH, 640)
 WINDOW_TITLE = "Aura Clicker"
 FPS = 60                       # motion is dt-based, so this is only a cap
@@ -72,7 +72,7 @@ AURA_POP_SCALE = 0.16         # how much the counter swells on a gain
 # --- gameplay ------------------------------------------------------
 AURA_PER_CLICK = 1
 
-# --- generator shop panel --------------------------------------------
+# --- shop panel (tab bar + rows) --------------------------------------
 SHOP_PANEL_X = SCENE_WIDTH
 SHOP_PANEL_MARGIN = 14
 SHOP_PANEL_BG = (18, 13, 32)
@@ -82,10 +82,29 @@ SHOP_NAME_FONT_SIZE = 15
 SHOP_DETAIL_FONT_SIZE = 14
 SHOP_ROW_HEIGHT = 50
 SHOP_ROW_GAP = 4
-SHOP_ROW_TOP = 56
 SHOP_ROW_AFFORDABLE_BG = (44, 33, 74)
 SHOP_ROW_AFFORDABLE_TEXT = (238, 234, 250)
 SHOP_ROW_UNAFFORDABLE_BG = (26, 20, 42)
 SHOP_ROW_UNAFFORDABLE_TEXT = (110, 100, 134)
+SHOP_ROW_OWNED_BG = (24, 46, 38)          # muted green: fully bought / maxed row
+SHOP_ROW_OWNED_TEXT = (150, 200, 178)
 SHOP_ROW_FLASH_COLOR = (151, 255, 191)
 SHOP_FLASH_DECAY_TIME = 0.35
+
+# --- shop tab bar --------------------------------------------------------
+SHOP_TAB_BAR_HEIGHT = 34
+SHOP_TAB_FONT_SIZE = 12
+SHOP_TAB_BG = (26, 20, 42)                # matches SHOP_ROW_UNAFFORDABLE_BG family
+SHOP_TAB_ACTIVE_BG = (44, 33, 74)         # matches SHOP_ROW_AFFORDABLE_BG
+SHOP_TAB_TEXT = (150, 140, 178)           # matches HUD_DIM
+SHOP_TAB_ACTIVE_TEXT = (238, 234, 250)    # matches HUD_COLOR
+SHOP_TAB_ACTIVE_UNDERLINE = (150, 98, 240)  # GLOW_COLOR, purple accent underline
+
+SHOP_ROW_TOP = 56 + SHOP_TAB_BAR_HEIGHT   # rows start below title + tab bar
+
+# --- save / persistence -------------------------------------------------
+SAVE_PATH = "savegame.json"
+SAVE_INTERVAL_SECONDS = 30.0
+
+# --- npc mode / offline earnings ----------------------------------------
+NPC_WELCOME_BACK_MAX_OFFLINE_SECONDS = 30 * 24 * 3600   # cap absurd clock-skew credits

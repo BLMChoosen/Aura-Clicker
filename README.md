@@ -71,8 +71,16 @@ aura_clicker/
     gain_emitter.py         GainEmitter: coalesces fast clicks, owns the pool
   systems/
     economy.py              Economy: aura balance, per-click / per-second
+                             (derived from generators + every multiplier below)
+    generators.py           Generators: the 10 Brainrot buildings
+    phonks.py                Phonks: one-time upgrades, global % boost to aura/sec
+    ego_poses.py             Ego Poses: one-time upgrades, global % boost to aura/click
+    mewing.py                 Mewing: per-Brainrot leveling track, boosts one generator
+    npc_mode.py               NPC Mode: tiered track, tiny % of aura/sec earned offline
+    save.py                    save/load to JSON + offline-earnings calculation
   ui/
     hud.py                  Hud: AURA label, counter, hint line
+    shop.py                 Shop: 5-tab panel (Brainrot/Phonks/Ego Poses/Mewing/NPC Mode)
   utils/
     easing.py               clamp / smoothstep / lerp  (pure maths)
     fonts.py                font loading + cache
@@ -84,9 +92,10 @@ tools/preview.py            render a few frames to PNG
 
 ## Where it goes next
 
-The obvious Cookie-Clicker directions: an upgrade / building panel that grants
-passive aura-per-second, save/load, number abbreviations (`1.2K`, `3.4M`),
-golden-cookie-style random "aura +10000" bonuses, sound. The structure is set up
-for it — each is a new module under `systems/` (or `ui/`, `effects/`) that hangs
-off `Game`. `Economy` already carries `per_click` / `per_second` knobs and
-accrues passive aura, so upgrades and save/load are additive.
+Done so far: the 10-Brainrot generator panel, global % upgrades (Phonks for
+aura/sec, Ego Poses for aura/click), a per-Brainrot leveling track (Mewing),
+a tiny offline-earnings track (NPC Mode), and JSON save/load with offline
+crediting. Remaining obvious Cookie-Clicker directions: number abbreviations
+(`1.2K`, `3.4M`), golden-cookie-style random "aura +10000" bonuses, sound. The
+structure is set up for it — each is a new module under `systems/` (or `ui/`,
+`effects/`) that hangs off `Game`.

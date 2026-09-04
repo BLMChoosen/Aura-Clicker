@@ -1,18 +1,138 @@
-"""The generator shop: a right-side panel listing all 10 Brainrots Italianos,
-their owned count, current cost and yield/sec, each a clickable buy row."""
+"""The shop panel: 5 clickable tabs (Brainrot / Phonks / Ego Poses / Mewing /
+NPC Mode) sharing one generic row layout. Each tab's data is turned into a
+list of ``ShopRow`` view-models by a small per-tab adapter function below, so
+``Shop.draw``/``index_at`` stay tab-agnostic instead of duplicating the
+row-drawing/hit-testing code five times.
+"""
+from dataclasses import dataclass
+
 import pygame
 
 from aura_clicker.config import settings as cfg
+from aura_clicker.systems.ego_poses import EGO_POSE_DEFS
 from aura_clicker.systems.generators import GENERATOR_DEFS
+from aura_clicker.systems.mewing import MEWING_LEVEL_BONUS_PCT, MEWING_MAX_LEVEL
+from aura_clicker.systems.npc_mode import NPC_TIER_DEFS
+from aura_clicker.systems.phonks import PHONK_DEFS
 from aura_clicker.utils import draw_alpha, load_font
+
+# short labels for the cramped tab bar; TAB_TITLES are the full names shown
+# as the panel's title once a tab is active (plenty of room there).
+TAB_LABELS = ("BRAIN", "PHONK", "EGO", "MEW", "NPC")
+TAB_TITLES = ("BRAINROT", "PHONKS", "EGO POSES", "MEWING", "NPC MODE")
+
+
+@dataclass(frozen=True)
+class ShopRow:
+    label: str
+    detail: str
+    affordable: bool
+    owned_or_maxed: bool = False
+
+
+def _row_count(tab):
+    return (
+        len(GENERATOR_DEFS), len(PHONK_DEFS), len(EGO_POSE_DEFS),
+        len(GENERATOR_DEFS), 1,
+    )[tab]
+
+
+def _rows_brainrot(generators, economy, *_):
+    rows = []
+    for i, d in enumerate(GENERATOR_DEFS):
+        owned = generators.owned[i]
+        cost = generators.cost(i)
+        rows.append(ShopRow(
+            f"{d.name}  x{owned}",
+            f"{cost:,} aura   +{d.yield_per_unit:g}/s",
+            economy.aura >= cost,
+        ))
+    return rows
+
+
+def _rows_phonks(generators, economy, phonks, ego_poses, mewing, npc_mode):
+    rows = []
+    for i, d in enumerate(PHONK_DEFS):
+        if phonks.owned[i]:
+            rows.append(ShopRow(d.name, "OWNED", True, True))
+        else:
+            cost = phonks.cost(i)
+            rows.append(ShopRow(
+                d.name, f"{cost:,} aura   +{d.bonus_pct:g}% APS",
+                economy.aura >= cost,
+            ))
+    return rows
+
+
+def _rows_ego_poses(generators, economy, phonks, ego_poses, mewing, npc_mode):
+    rows = []
+    for i, d in enumerate(EGO_POSE_DEFS):
+        if ego_poses.owned[i]:
+            rows.append(ShopRow(d.name, "OWNED", True, True))
+        else:
+            cost = ego_poses.cost(i)
+            rows.append(ShopRow(
+                d.name, f"{cost:,} aura   +{d.bonus_pct:g}% click",
+                economy.aura >= cost,
+            ))
+    return rows
+
+
+def _rows_mewing(generators, economy, phonks, ego_poses, mewing, npc_mode):
+    rows = []
+    for i, d in enumerate(GENERATOR_DEFS):
+        level = mewing.levels[i]
+        cost = mewing.cost(i)
+        label = f"{d.name}  Lv.{level}/{MEWING_MAX_LEVEL}"
+        if cost is None:
+            rows.append(ShopRow(label, "MAXED", True, True))
+        else:
+            rows.append(ShopRow(
+                label, f"{cost:,} aura   +{MEWING_LEVEL_BONUS_PCT}% yield",
+                economy.aura >= cost,
+            ))
+    return rows
+
+
+def _rows_npc_mode(generators, economy, phonks, ego_poses, mewing, npc_mode):
+    tier = npc_mode.tier
+    total = len(NPC_TIER_DEFS)
+    label = f"NPC Mode  Tier {tier}/{total}"
+    cost = npc_mode.next_cost()
+    if cost is None:
+        rate = npc_mode.offline_rate() * 100
+        return [ShopRow(label, f"MAXED  ({rate:g}%/s offline)", True, True)]
+    next_def = NPC_TIER_DEFS[tier]
+    return [ShopRow(
+        label, f"{cost:,} aura   +{next_def.offline_rate_pct:g}%/s offline",
+        economy.aura >= cost,
+    )]
+
+
+_ROW_BUILDERS = (_rows_brainrot, _rows_phonks, _rows_ego_poses, _rows_mewing, _rows_npc_mode)
 
 
 class Shop:
     def __init__(self):
         self.title_font = load_font(cfg.SHOP_TITLE_FONT_SIZE)
+        self.tab_font = load_font(cfg.SHOP_TAB_FONT_SIZE)
         self.name_font = load_font(cfg.SHOP_NAME_FONT_SIZE)
         self.detail_font = load_font(cfg.SHOP_DETAIL_FONT_SIZE)
-        self._flash = [0.0] * len(GENERATOR_DEFS)  # per-row purchase pulse, 0..1
+        self.active_tab = 0
+        self._flash = {}   # {(tab_index, row_index): 0..1} purchase pulse
+
+    # -- geometry / hit-testing -----------------------------------------
+    def tab_rect(self, index):
+        tab_w = cfg.SHOP_PANEL_WIDTH / len(TAB_LABELS)
+        x = cfg.SHOP_PANEL_X + round(index * tab_w)
+        w = round((index + 1) * tab_w) - round(index * tab_w)
+        return pygame.Rect(x, 0, w, cfg.SHOP_TAB_BAR_HEIGHT)
+
+    def tab_at(self, point):
+        for i in range(len(TAB_LABELS)):
+            if self.tab_rect(i).collidepoint(point):
+                return i
+        return None
 
     def row_rect(self, index):
         x = cfg.SHOP_PANEL_X + cfg.SHOP_PANEL_MARGIN
@@ -22,47 +142,62 @@ class Shop:
         return pygame.Rect(x, y, w, h)
 
     def index_at(self, point):
-        """Row index under `point`, or None. Used by Game.handle_events."""
-        for i in range(len(GENERATOR_DEFS)):
+        """Row index within the ACTIVE tab under `point`, or None."""
+        for i in range(_row_count(self.active_tab)):
             if self.row_rect(i).collidepoint(point):
                 return i
         return None
 
     def flash(self, index):
-        self._flash[index] = 1.0
+        self._flash[(self.active_tab, index)] = 1.0
 
     def update(self, dt):
-        for i, v in enumerate(self._flash):
+        for key, v in list(self._flash.items()):
             if v:
-                self._flash[i] = max(0.0, v - dt / cfg.SHOP_FLASH_DECAY_TIME)
+                self._flash[key] = max(0.0, v - dt / cfg.SHOP_FLASH_DECAY_TIME)
 
-    def draw(self, surface, generators, economy):
+    # -- draw -------------------------------------------------------------
+    def draw(self, surface, generators, economy, phonks, ego_poses, mewing, npc_mode):
         panel = pygame.Rect(cfg.SHOP_PANEL_X, 0, cfg.SHOP_PANEL_WIDTH, cfg.WINDOW_SIZE[1])
         pygame.draw.rect(surface, cfg.SHOP_PANEL_BG, panel)
         pygame.draw.line(surface, cfg.SHOP_PANEL_BORDER,
                           (panel.left, 0), (panel.left, panel.height), 2)
 
-        title = self.title_font.render("GENERATORS", True, cfg.HUD_COLOR)
-        surface.blit(title, title.get_rect(midtop=(panel.centerx, 16)))
+        for i, label in enumerate(TAB_LABELS):
+            rect = self.tab_rect(i)
+            active = i == self.active_tab
+            bg = cfg.SHOP_TAB_ACTIVE_BG if active else cfg.SHOP_TAB_BG
+            text_color = cfg.SHOP_TAB_ACTIVE_TEXT if active else cfg.SHOP_TAB_TEXT
+            pygame.draw.rect(surface, bg, rect)
+            text = self.tab_font.render(label, True, text_color)
+            surface.blit(text, text.get_rect(center=rect.center))
+            if active:
+                pygame.draw.line(surface, cfg.SHOP_TAB_ACTIVE_UNDERLINE,
+                                  (rect.left, rect.bottom - 2), (rect.right, rect.bottom - 2), 3)
 
-        for i, d in enumerate(GENERATOR_DEFS):
+        title = self.title_font.render(TAB_TITLES[self.active_tab], True, cfg.HUD_COLOR)
+        surface.blit(title, title.get_rect(midtop=(panel.centerx, cfg.SHOP_TAB_BAR_HEIGHT + 16)))
+
+        rows = _ROW_BUILDERS[self.active_tab](generators, economy, phonks, ego_poses, mewing, npc_mode)
+        for i, row in enumerate(rows):
             rect = self.row_rect(i)
-            owned = generators.owned[i]
-            cost = generators.cost(i)
-            affordable = economy.aura >= cost
 
-            bg = cfg.SHOP_ROW_AFFORDABLE_BG if affordable else cfg.SHOP_ROW_UNAFFORDABLE_BG
-            text = cfg.SHOP_ROW_AFFORDABLE_TEXT if affordable else cfg.SHOP_ROW_UNAFFORDABLE_TEXT
+            if row.owned_or_maxed:
+                bg, text_color = cfg.SHOP_ROW_OWNED_BG, cfg.SHOP_ROW_OWNED_TEXT
+            elif row.affordable:
+                bg, text_color = cfg.SHOP_ROW_AFFORDABLE_BG, cfg.SHOP_ROW_AFFORDABLE_TEXT
+            else:
+                bg, text_color = cfg.SHOP_ROW_UNAFFORDABLE_BG, cfg.SHOP_ROW_UNAFFORDABLE_TEXT
             pygame.draw.rect(surface, bg, rect, border_radius=6)
 
-            name = self.name_font.render(f"{d.name}  x{owned}", True, text)
+            name = self.name_font.render(row.label, True, text_color)
             surface.blit(name, name.get_rect(topleft=(rect.x + 8, rect.y + 4)))
 
-            detail = self.detail_font.render(
-                f"{cost:,} aura   +{d.yield_per_unit:g}/s", True, text)
+            detail = self.detail_font.render(row.detail, True, text_color)
             surface.blit(detail, detail.get_rect(topleft=(rect.x + 8, rect.y + 26)))
 
-            if self._flash[i]:
+            flash_v = self._flash.get((self.active_tab, i), 0.0)
+            if flash_v:
                 glow = pygame.Surface(rect.size, pygame.SRCALPHA)
                 glow.fill((*cfg.SHOP_ROW_FLASH_COLOR, 255))
-                draw_alpha(surface, glow, rect.center, 90 * self._flash[i])
+                draw_alpha(surface, glow, rect.center, 90 * flash_v)
