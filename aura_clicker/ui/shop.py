@@ -120,6 +120,7 @@ class Shop:
         self.detail_font = load_font(cfg.SHOP_DETAIL_FONT_SIZE)
         self.active_tab = 0
         self._flash = {}   # {(tab_index, row_index): 0..1} purchase pulse
+        self._scroll = [0.0] * len(TAB_LABELS)   # px scrolled down, per tab
 
     # -- geometry / hit-testing -----------------------------------------
     def tab_rect(self, index):
@@ -134,15 +135,33 @@ class Shop:
                 return i
         return None
 
+    def _visible_rect(self):
+        """The scrollable row area, below the title/tab bar."""
+        return pygame.Rect(cfg.SHOP_PANEL_X, cfg.SHOP_ROW_TOP,
+                            cfg.SHOP_PANEL_WIDTH, cfg.WINDOW_SIZE[1] - cfg.SHOP_ROW_TOP)
+
+    def _max_scroll(self, tab):
+        content_h = _row_count(tab) * cfg.SHOP_ROW_HEIGHT
+        return max(0.0, content_h - self._visible_rect().height)
+
+    def scroll_by(self, delta_px):
+        """Scroll the ACTIVE tab's row list by `delta_px` (positive = down),
+        clamped so it never scrolls past the first/last row."""
+        tab = self.active_tab
+        max_scroll = self._max_scroll(tab)
+        self._scroll[tab] = max(0.0, min(max_scroll, self._scroll[tab] + delta_px))
+
     def row_rect(self, index):
         x = cfg.SHOP_PANEL_X + cfg.SHOP_PANEL_MARGIN
-        y = cfg.SHOP_ROW_TOP + index * cfg.SHOP_ROW_HEIGHT
+        y = cfg.SHOP_ROW_TOP + index * cfg.SHOP_ROW_HEIGHT - self._scroll[self.active_tab]
         w = cfg.SHOP_PANEL_WIDTH - 2 * cfg.SHOP_PANEL_MARGIN
         h = cfg.SHOP_ROW_HEIGHT - cfg.SHOP_ROW_GAP
         return pygame.Rect(x, y, w, h)
 
     def index_at(self, point):
         """Row index within the ACTIVE tab under `point`, or None."""
+        if not self._visible_rect().collidepoint(point):
+            return None
         for i in range(_row_count(self.active_tab)):
             if self.row_rect(i).collidepoint(point):
                 return i
@@ -178,9 +197,15 @@ class Shop:
         title = self.title_font.render(TAB_TITLES[self.active_tab], True, cfg.HUD_COLOR)
         surface.blit(title, title.get_rect(midtop=(panel.centerx, cfg.SHOP_TAB_BAR_HEIGHT + 16)))
 
+        visible = self._visible_rect()
+        prev_clip = surface.get_clip()
+        surface.set_clip(visible)
+
         rows = _ROW_BUILDERS[self.active_tab](generators, economy, phonks, ego_poses, mewing, npc_mode)
         for i, row in enumerate(rows):
             rect = self.row_rect(i)
+            if rect.bottom < visible.top or rect.top > visible.bottom:
+                continue   # scrolled out of view -- skip drawing
 
             if row.owned_or_maxed:
                 bg, text_color = cfg.SHOP_ROW_OWNED_BG, cfg.SHOP_ROW_OWNED_TEXT
@@ -201,3 +226,17 @@ class Shop:
                 glow = pygame.Surface(rect.size, pygame.SRCALPHA)
                 glow.fill((*cfg.SHOP_ROW_FLASH_COLOR, 255))
                 draw_alpha(surface, glow, rect.center, 90 * flash_v)
+
+        surface.set_clip(prev_clip)
+
+        max_scroll = self._max_scroll(self.active_tab)
+        if max_scroll > 0:
+            track = pygame.Rect(panel.right - cfg.SHOP_SCROLLBAR_WIDTH - 3, visible.top,
+                                 cfg.SHOP_SCROLLBAR_WIDTH, visible.height)
+            content_h = _row_count(self.active_tab) * cfg.SHOP_ROW_HEIGHT
+            thumb_h = max(24, round(visible.height * visible.height / content_h))
+            thumb_y = track.top + round(
+                (self._scroll[self.active_tab] / max_scroll) * (track.height - thumb_h))
+            thumb = pygame.Rect(track.x, thumb_y, track.width, thumb_h)
+            pygame.draw.rect(surface, cfg.SHOP_TAB_BG, track, border_radius=2)
+            pygame.draw.rect(surface, cfg.SHOP_TAB_ACTIVE_UNDERLINE, thumb, border_radius=2)

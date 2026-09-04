@@ -101,6 +101,8 @@ SHOP_TAB_ACTIVE_TEXT = (238, 234, 250)    # matches HUD_COLOR
 SHOP_TAB_ACTIVE_UNDERLINE = (150, 98, 240)  # GLOW_COLOR, purple accent underline
 
 SHOP_ROW_TOP = 56 + SHOP_TAB_BAR_HEIGHT   # rows start below title + tab bar
+SHOP_SCROLL_STEP = 3 * SHOP_ROW_HEIGHT    # px scrolled per mouse-wheel notch
+SHOP_SCROLLBAR_WIDTH = 4
 
 # --- save / persistence -------------------------------------------------
 SAVE_PATH = "savegame.json"

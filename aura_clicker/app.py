@@ -11,8 +11,20 @@ from aura_clicker.config import settings as cfg
 from aura_clicker.effects import AuraGlow, GainEmitter
 from aura_clicker.entities import SixSevenButton
 from aura_clicker.systems import Economy, EgoPoses, Generators, Mewing, NpcMode, Phonks, save
+from aura_clicker.systems.ego_poses import EGO_POSE_DEFS
+from aura_clicker.systems.generators import GENERATOR_DEFS
+from aura_clicker.systems.npc_mode import NPC_TIER_DEFS
+from aura_clicker.systems.phonks import PHONK_DEFS
 from aura_clicker.ui import Hud, Shop
-from aura_clicker.utils import make_vertical_gradient
+from aura_clicker.utils import asset_path, make_vertical_gradient
+
+
+def _fit(values, size, fill):
+    """Pad/truncate a saved list to `size` -- keeps an old save from crashing
+    the game after a def table (e.g. PHONK_DEFS) gains or loses entries."""
+    values = list(values)[:size]
+    values += [fill] * (size - len(values))
+    return values
 
 
 class Game:
@@ -57,11 +69,11 @@ class Game:
         data = save.load(cfg.SAVE_PATH)
         if data is not None:
             self.economy.aura = data["aura"]
-            self.generators.owned = list(data["generators_owned"])
-            self.phonks.owned = list(data["phonks_owned"])
-            self.ego_poses.owned = list(data["ego_poses_owned"])
-            self.mewing.levels = list(data["mewing_levels"])
-            self.npc_mode.tier = data["npc_mode_tier"]
+            self.generators.owned = _fit(data["generators_owned"], len(GENERATOR_DEFS), 0)
+            self.phonks.owned = _fit(data["phonks_owned"], len(PHONK_DEFS), False)
+            self.ego_poses.owned = _fit(data["ego_poses_owned"], len(EGO_POSE_DEFS), False)
+            self.mewing.levels = _fit(data["mewing_levels"], len(GENERATOR_DEFS), 0)
+            self.npc_mode.tier = max(0, min(data["npc_mode_tier"], len(NPC_TIER_DEFS)))
 
         self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses)
 
@@ -70,9 +82,25 @@ class Game:
             if credited > 0:
                 self.gains.add(credited)
 
+            # resume whichever Phonk was bought last, so returning players
+            # don't sit in silence until their next purchase
+            owned_indices = [i for i, on in enumerate(self.phonks.owned) if on]
+            if owned_indices:
+                self._play_phonk(PHONK_DEFS[owned_indices[-1]].file)
+
     def _save(self):
         save.save(cfg.SAVE_PATH, self.economy, self.generators,
                    self.phonks, self.ego_poses, self.mewing, self.npc_mode)
+
+    def _play_phonk(self, filename):
+        """Start `filename` (under assets/sounds/Musics/) looping forever.
+        Silently no-ops if audio isn't available or the file can't be
+        decoded -- missing music should never crash the game."""
+        try:
+            pygame.mixer.music.load(asset_path("sounds", "Musics", filename))
+            pygame.mixer.music.play(loops=-1)
+        except pygame.error:
+            pass
 
     # -- main loop ------------------------------------------------------
     def run(self):
@@ -104,6 +132,9 @@ class Game:
                         index = self.shop.index_at(event.pos)
                         if index is not None:
                             self.buy_active_tab(index)
+            elif event.type == pygame.MOUSEWHEEL:
+                if pygame.mouse.get_pos()[0] >= cfg.SHOP_PANEL_X:
+                    self.shop.scroll_by(-event.y * cfg.SHOP_SCROLL_STEP)
 
     def quit(self):
         self._save()
@@ -134,6 +165,8 @@ class Game:
         if bought:
             self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses)
             self.shop.flash(index)
+            if tab == 1:
+                self._play_phonk(PHONK_DEFS[index].file)
 
     # -- update -------------------------------------------------------
     def update(self, dt):
