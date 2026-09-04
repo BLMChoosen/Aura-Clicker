@@ -161,18 +161,22 @@ def test_shop_tabs():
         assert game.phonks.owned[0] is True
         assert game.economy.per_second_mult > 1.0
 
-        # 4. buying an Ego Pose grants a global per-click % bonus
+        # 4. Ego Poses add a % of the CURRENT aura/sec to each click -- with
+        #    no generators owned yet, per_second is 0, so the bonus is a no-op
         game.shop.active_tab = 2
         game.economy.aura = EGO_POSE_DEFS[0].cost
         game.buy_active_tab(0)
         assert game.ego_poses.owned[0] is True
-        assert game.economy.per_click > cfg.AURA_PER_CLICK
+        assert game.economy.per_click == cfg.AURA_PER_CLICK
 
-        # 5. Mewing levels up a SPECIFIC generator and boosts only its yield
+        # 5. Mewing levels up a SPECIFIC generator and boosts only its yield;
+        #    owning a generator also gives the Ego Pose bought above something
+        #    (a % of aura/sec) to actually add to per_click
         game.shop.active_tab = 0
         game.economy.aura = game.generators.cost(1)
         game.buy_active_tab(1)   # own one unit of generator index 1
         per_second_before = game.economy.per_second
+        assert game.economy.per_click > cfg.AURA_PER_CLICK
 
         game.shop.active_tab = 3
         game.economy.aura = game.mewing.cost(1)

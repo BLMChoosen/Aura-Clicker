@@ -72,7 +72,7 @@ def _rows_ego_poses(generators, economy, phonks, ego_poses, mewing, npc_mode):
         else:
             cost = ego_poses.cost(i)
             rows.append(ShopRow(
-                d.name, f"{cost:,} aura   +{d.bonus_pct:g}% click",
+                d.name, f"{cost:,} aura   +{d.bonus_pct:g}% APS/click",
                 economy.aura >= cost,
             ))
     return rows

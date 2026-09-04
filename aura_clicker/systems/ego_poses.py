@@ -1,7 +1,8 @@
-"""Ego Poses: one-time upgrades that each grant a global % boost to
-Economy.per_click. Same shape as Phonks (aditive stacking); kept as a separate
-module rather than a shared base class to stay in line with the codebase's
-preference for small, focused modules.
+"""Ego Poses: one-time upgrades that each add a small % of the CURRENT aura/sec
+to every click (see Economy.recalculate), instead of multiplying the flat base
+click value. Bonuses stack additively. Kept as a separate module rather than a
+shared base class with Phonks, to stay in line with the codebase's preference
+for small, focused modules.
 """
 from dataclasses import dataclass
 
@@ -11,16 +12,16 @@ class EgoPoseDef:
     id: str
     name: str
     cost: int
-    bonus_pct: float   # additive percentage points toward Economy.per_click_mult
+    bonus_pct: float   # additive percentage points of Economy.per_second added per click
 
 
 EGO_POSE_DEFS = (
-    EgoPoseDef("mirror_pin", "Mirror Pin", 300, 5),
-    EgoPoseDef("hood_stare", "Hood Stare", 1_800, 8),
-    EgoPoseDef("jaw_flex", "Jaw Flex", 9_000, 12),
-    EgoPoseDef("main_character_walk", "Main Character Walk", 45_000, 18),
-    EgoPoseDef("shoulder_pop_freeze", "Shoulder Pop Freeze", 220_000, 25),
-    EgoPoseDef("aura_lock_in", "Aura Lock-In", 1_100_000, 35),
+    EgoPoseDef("mirror_pin", "Mirror Pin", 300, 1),
+    EgoPoseDef("hood_stare", "Hood Stare", 1_800, 1.5),
+    EgoPoseDef("jaw_flex", "Jaw Flex", 9_000, 2),
+    EgoPoseDef("main_character_walk", "Main Character Walk", 45_000, 3),
+    EgoPoseDef("shoulder_pop_freeze", "Shoulder Pop Freeze", 220_000, 4),
+    EgoPoseDef("aura_lock_in", "Aura Lock-In", 1_100_000, 6),
 )
 
 
