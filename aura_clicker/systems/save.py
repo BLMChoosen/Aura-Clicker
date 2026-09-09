@@ -4,12 +4,41 @@ save.py has no state of its own, it just moves state between the live system
 objects and disk.
 """
 import json
+import math
 import os
 import time
 
 from aura_clicker.config import settings as cfg
 
 SAVE_VERSION = 1
+
+
+def _safe_int(value, default=0):
+    """Coerce a loaded JSON value to a plain int, never raising.
+
+    Guards against a corrupt/hand-edited save (or an old save written before
+    `aura` was forced to stay an int) carrying a string, bool, NaN, or an
+    out-of-range float -- any of which would otherwise crash the game the
+    moment it's loaded.
+    """
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, float) and not math.isfinite(value):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _safe_float(value, default=0.0):
+    if isinstance(value, bool):
+        return default
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return default
+    return f if math.isfinite(f) else default
 
 
 def to_dict(economy, generators, phonks, ego_poses, mewing, npc_mode):
@@ -51,8 +80,18 @@ def load(path):
         )
         if not all(k in data for k in required):
             return None
+
+        # Sanitise every numeric field -- `aura` in particular must always
+        # come back as a plain, finite int (see Economy.__init__).
+        data["aura"] = _safe_int(data["aura"])
+        data["per_second_at_save"] = _safe_float(data["per_second_at_save"])
+        data["saved_at"] = _safe_float(data["saved_at"])
+        data["npc_mode_tier"] = _safe_int(data["npc_mode_tier"])
+        data["generators_owned"] = [_safe_int(v) for v in data["generators_owned"]]
+        data["mewing_levels"] = [_safe_int(v) for v in data["mewing_levels"]]
+
         return data
-    except (json.JSONDecodeError, OSError, ValueError):
+    except (json.JSONDecodeError, OSError, ValueError, TypeError):
         return None
 
 

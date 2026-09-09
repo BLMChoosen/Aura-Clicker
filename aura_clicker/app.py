@@ -68,7 +68,7 @@ class Game:
         earnings for the time the game was closed."""
         data = save.load(cfg.SAVE_PATH)
         if data is not None:
-            self.economy.aura = data["aura"]
+            self.economy.aura = int(data["aura"])  # save.load() already sanitises this
             self.generators.owned = _fit(data["generators_owned"], len(GENERATOR_DEFS), 0)
             self.phonks.owned = _fit(data["phonks_owned"], len(PHONK_DEFS), False)
             self.ego_poses.owned = _fit(data["ego_poses_owned"], len(EGO_POSE_DEFS), False)

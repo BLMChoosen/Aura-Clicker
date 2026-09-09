@@ -25,7 +25,13 @@ class Mewing:
         if level >= MEWING_MAX_LEVEL:
             return None
         base = GENERATOR_DEFS[index].base_cost * MEWING_BASE_COST_MULT
-        return math.ceil(base * MEWING_LEVEL_COST_GROWTH ** level)
+        try:
+            growth = MEWING_LEVEL_COST_GROWTH ** level
+        except OverflowError:
+            growth = math.inf
+        if not math.isfinite(growth):
+            return 10 ** 18
+        return math.ceil(base * growth)
 
     def can_afford(self, index, economy):
         cost = self.cost(index)

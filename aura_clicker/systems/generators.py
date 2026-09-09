@@ -44,7 +44,17 @@ class Generators:
 
     def cost(self, index):
         d = GENERATOR_DEFS[index]
-        return math.ceil(d.base_cost * d.cost_growth ** self.owned[index])
+        try:
+            growth = d.cost_growth ** self.owned[index]
+        except OverflowError:
+            growth = math.inf
+        if not math.isfinite(growth):
+            # `owned` is astronomically high (or a corrupt/hand-edited save) --
+            # float exponentiation silently overflows to inf here, and
+            # math.ceil(inf) would raise OverflowError. Fall back to a huge
+            # but finite int cost instead of crashing.
+            return 10 ** 18
+        return math.ceil(d.base_cost * growth)
 
     def can_afford(self, index, economy):
         return economy.aura >= self.cost(index)

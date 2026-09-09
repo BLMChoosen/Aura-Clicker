@@ -17,12 +17,17 @@ from aura_clicker.systems.generators import GENERATOR_DEFS
 
 class Economy:
     def __init__(self, aura=0):
-        self.aura = aura
+        # `aura` is always a plain int -- Python ints have no size limit, unlike
+        # floats (53-bit mantissa), so it can grow forever without losing
+        # precision or overflowing. Every place that touches `aura` must keep
+        # it an int; only the *rates* below (per_click, per_second) are floats.
+        self.aura = int(aura)
         self.base_per_click = cfg.AURA_PER_CLICK
         self.per_second_mult = 1.0
-        self.per_click = self.base_per_click
+        self.per_click = float(self.base_per_click)
         self.per_second = 0.0
-        self._fraction = 0.0     # sub-1 passive aura carried between frames
+        self._fraction = 0.0        # sub-1 passive aura carried between frames
+        self._click_fraction = 0.0  # sub-1 click aura carried between clicks
 
     def recalculate(self, generators, mewing, phonks, ego_poses):
         """Rebuild per_click/per_second from base sources + all multipliers."""
@@ -39,10 +44,17 @@ class Economy:
         self.per_click = self.base_per_click + self.per_second * (ego_bonus_pct / 100.0)
 
     def click(self):
-        """Apply one click. Returns the amount gained (for the pop-up)."""
-        gain = self.per_click
-        self.aura += gain
-        return gain
+        """Apply one click. Returns the whole int amount gained (for the pop-up).
+
+        `per_click` can be fractional (Ego Poses add a % of per_second), so the
+        leftover fraction is carried to the next click instead of being added
+        to `aura` -- that keeps `aura` a pure int with no lost progress.
+        """
+        self._click_fraction += self.per_click
+        whole = int(self._click_fraction)
+        self._click_fraction -= whole
+        self.aura += whole
+        return whole
 
     def update(self, dt):
         if self.per_second:
