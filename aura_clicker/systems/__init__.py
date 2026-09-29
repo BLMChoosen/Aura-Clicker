@@ -11,26 +11,35 @@ rendering:
 ``ego_poses``   one-time upgrades: global % boost to aura/click      (implemented)
 ``mewing``      per-Brainrot leveling track: % boost to that one gen (implemented)
 ``npc_mode``    tiered track: tiny % of aura/sec earned while offline (implemented)
-``save``        serialise every system to disk and back              (implemented)
+``db``          SQLite save slots + settings, serialise systems to/from disk (implemented)
 ``bonuses``     golden-cookie-style random "aura +10000" events
 ``audio``       sound + music bus
 
 Each is a new module here; :class:`~aura_clicker.app.Game` wires it in.
 """
+from aura_clicker.systems import db
 from aura_clicker.systems.economy import Economy
 from aura_clicker.systems.ego_poses import EGO_POSE_DEFS, EgoPoseDef, EgoPoses
 from aura_clicker.systems.generators import GENERATOR_DEFS, GeneratorDef, Generators
 from aura_clicker.systems.mewing import MEWING_MAX_LEVEL, Mewing
 from aura_clicker.systems.npc_mode import NPC_TIER_DEFS, NpcMode, NpcTierDef
 from aura_clicker.systems.phonks import PHONK_DEFS, PhonkDef, Phonks
-from aura_clicker.systems import save
 
 __all__ = [
+    "EGO_POSE_DEFS",
+    "GENERATOR_DEFS",
+    "MEWING_MAX_LEVEL",
+    "NPC_TIER_DEFS",
+    "PHONK_DEFS",
     "Economy",
-    "GENERATOR_DEFS", "GeneratorDef", "Generators",
-    "PHONK_DEFS", "PhonkDef", "Phonks",
-    "EGO_POSE_DEFS", "EgoPoseDef", "EgoPoses",
-    "MEWING_MAX_LEVEL", "Mewing",
-    "NPC_TIER_DEFS", "NpcTierDef", "NpcMode",
-    "save",
+    "EgoPoseDef",
+    "EgoPoses",
+    "GeneratorDef",
+    "Generators",
+    "Mewing",
+    "NpcMode",
+    "NpcTierDef",
+    "PhonkDef",
+    "Phonks",
+    "db",
 ]

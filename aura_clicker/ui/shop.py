@@ -14,6 +14,7 @@ from aura_clicker.systems.generators import GENERATOR_DEFS
 from aura_clicker.systems.mewing import MEWING_LEVEL_BONUS_PCT, MEWING_MAX_LEVEL
 from aura_clicker.systems.npc_mode import NPC_TIER_DEFS
 from aura_clicker.systems.phonks import PHONK_DEFS
+from aura_clicker.ui.widgets import draw_bevel_button
 from aura_clicker.utils import draw_alpha, load_font
 
 # short labels for the cramped tab bar; TAB_TITLES are the full names shown
@@ -188,13 +189,14 @@ class Shop:
             bg = cfg.SHOP_TAB_ACTIVE_BG if active else cfg.SHOP_TAB_BG
             text_color = cfg.SHOP_TAB_ACTIVE_TEXT if active else cfg.SHOP_TAB_TEXT
             pygame.draw.rect(surface, bg, rect)
+            pygame.draw.rect(surface, cfg.OUTLINE_COLOR, rect, 2)
             text = self.tab_font.render(label, True, text_color)
             surface.blit(text, text.get_rect(center=rect.center))
             if active:
                 pygame.draw.line(surface, cfg.SHOP_TAB_ACTIVE_UNDERLINE,
                                   (rect.left, rect.bottom - 2), (rect.right, rect.bottom - 2), 3)
 
-        title = self.title_font.render(TAB_TITLES[self.active_tab], True, cfg.HUD_COLOR)
+        title = self.title_font.render(TAB_TITLES[self.active_tab], True, (255, 255, 255))
         surface.blit(title, title.get_rect(midtop=(panel.centerx, cfg.SHOP_TAB_BAR_HEIGHT + 16)))
 
         visible = self._visible_rect()
@@ -208,12 +210,16 @@ class Shop:
                 continue   # scrolled out of view -- skip drawing
 
             if row.owned_or_maxed:
-                bg, text_color = cfg.SHOP_ROW_OWNED_BG, cfg.SHOP_ROW_OWNED_TEXT
+                bg, shadow = cfg.SHOP_ROW_OWNED_BG, cfg.SHOP_ROW_OWNED_SHADOW
+                text_color = cfg.SHOP_ROW_OWNED_TEXT
             elif row.affordable:
-                bg, text_color = cfg.SHOP_ROW_AFFORDABLE_BG, cfg.SHOP_ROW_AFFORDABLE_TEXT
+                bg, shadow = cfg.SHOP_ROW_AFFORDABLE_BG, cfg.SHOP_ROW_AFFORDABLE_SHADOW
+                text_color = cfg.SHOP_ROW_AFFORDABLE_TEXT
             else:
-                bg, text_color = cfg.SHOP_ROW_UNAFFORDABLE_BG, cfg.SHOP_ROW_UNAFFORDABLE_TEXT
-            pygame.draw.rect(surface, bg, rect, border_radius=6)
+                bg, shadow = cfg.SHOP_ROW_UNAFFORDABLE_BG, cfg.SHOP_ROW_UNAFFORDABLE_SHADOW
+                text_color = cfg.SHOP_ROW_UNAFFORDABLE_TEXT
+            draw_bevel_button(surface, rect, bg, shadow, radius=6, border_width=2,
+                               shadow_offset=3)
 
             name = self.name_font.render(row.label, True, text_color)
             surface.blit(name, name.get_rect(topleft=(rect.x + 8, rect.y + 4)))

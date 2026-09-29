@@ -1,21 +1,33 @@
 """The :class:`Game` -- window, main loop, input, and the wiring that connects
-every subsystem. Deliberately thin: each concern lives in its own module and
-this class just advances and draws them in order.
+every subsystem. A small state machine drives which screen is active:
 
-Controls:  left click the button  (or press SPACE) to do the six seven.
-           ESC quits.
+    menu -> slots -> welcome_back -> playing   (welcome_back only when NPC
+     |  \\-> ranking                             Mode earned offline aura)
+      \\-> settings
+
+Controls while playing:  left click the button (or press SPACE) to do the six
+seven.  ESC returns to the main menu (and saves). ESC at the main menu quits.
 """
 import pygame
 
 from aura_clicker.config import settings as cfg
 from aura_clicker.effects import AuraGlow, GainEmitter
 from aura_clicker.entities import SixSevenButton
-from aura_clicker.systems import Economy, EgoPoses, Generators, Mewing, NpcMode, Phonks, save
+from aura_clicker.systems import Economy, EgoPoses, Generators, Mewing, NpcMode, Phonks, db
 from aura_clicker.systems.ego_poses import EGO_POSE_DEFS
 from aura_clicker.systems.generators import GENERATOR_DEFS
 from aura_clicker.systems.npc_mode import NPC_TIER_DEFS
 from aura_clicker.systems.phonks import PHONK_DEFS
-from aura_clicker.ui import Hud, Shop
+from aura_clicker.ui import (
+    Collection,
+    Hud,
+    MainMenu,
+    RankingMenu,
+    SettingsMenu,
+    Shop,
+    SlotsMenu,
+    WelcomeBackMenu,
+)
 from aura_clicker.utils import asset_path, make_vertical_gradient
 
 
@@ -35,62 +47,124 @@ class Game:
         self.clock = pygame.time.Clock()
         self.running = True
 
-        h = cfg.WINDOW_SIZE[1]
-        center = (cfg.SCENE_WIDTH // 2, int(h * cfg.BUTTON_CENTER_Y))
+        self.db_path = cfg.DB_PATH
+        self.state = "menu"          # menu | slots | settings | ranking | welcome_back | playing
+        self.active_slot = None
+        self._slots_cache = {}
+        self._welcome_back = None    # {"credited": int, "elapsed": float} or None
 
-        # -- scene ----------------------------------------------------------
+        self.music_volume = db.get_setting_float(
+            self.db_path, "music_volume", cfg.DEFAULT_MUSIC_VOLUME)
+        self.sfx_volume = db.get_setting_float(
+            self.db_path, "sfx_volume", cfg.DEFAULT_SFX_VOLUME)
+        pygame.mixer.music.set_volume(self.music_volume)
+
+        # -- menu screens -----------------------------------------------
+        self.main_menu = MainMenu()
+        self.slots_menu = SlotsMenu()
+        self.settings_menu = SettingsMenu()
+        self.ranking_menu = RankingMenu()
+        self.welcome_back_menu = WelcomeBackMenu()
+
+        # -- scene --------------------------------------------------------
+        h = cfg.WINDOW_SIZE[1]
+        self._button_center = (cfg.SCENE_WIDTH // 2, int(h * cfg.BUTTON_CENTER_Y))
         self.background = make_vertical_gradient(cfg.WINDOW_SIZE, cfg.BACKGROUND_TOP,
                                                  cfg.BACKGROUND_BOTTOM)
+        self.hud = Hud()
+        self.collection = Collection()
+        self.shop = Shop()
+        self._save_timer = 0.0
+
+        self._build_gameplay_systems()
+
+    # -- gameplay lifecycle -------------------------------------------------
+    def _build_gameplay_systems(self):
+        """(Re)create every per-run system fresh (aura=0, nothing owned).
+        Called once at startup and again each time a slot is entered, so
+        switching slots never leaks state from a previous run."""
+        center = self._button_center
         self.button = SixSevenButton(center)
         self.glow = AuraGlow(center)
         self.gains = GainEmitter((center[0], center[1] - cfg.BUTTON_RADIUS - 10))
 
-        # -- systems + overlay -------------------------------------------
         self.economy = Economy()
         self.generators = Generators()
         self.phonks = Phonks()
         self.ego_poses = EgoPoses()
         self.mewing = Mewing()
         self.npc_mode = NpcMode()
-        self.hud = Hud()
-        self.shop = Shop()
-        self._save_timer = 0.0
-
-        self._load_save()
+        self.shop.active_tab = 0
 
     @property
     def aura(self):
         return self.economy.aura
 
+    def _refresh_slots(self):
+        self._slots_cache = db.list_slots(self.db_path)
+
+    def start_slot(self, slot_id, is_new):
+        """Enter gameplay on `slot_id`. `is_new` skips loading (fresh save)."""
+        self.active_slot = slot_id
+        self._build_gameplay_systems()
+        self._welcome_back = None
+        if not is_new:
+            self._load_slot(slot_id)
+        self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses)
+        self.state = "welcome_back" if self._welcome_back else "playing"
+
+    def exit_to_menu(self):
+        if self.state == "playing":
+            self._save()
+        pygame.mixer.music.stop()
+        self.active_slot = None
+        self._refresh_slots()
+        self.state = "menu"
+
     # -- persistence ------------------------------------------------------
-    def _load_save(self):
-        """Restore state from disk (if any) and credit NPC Mode offline
-        earnings for the time the game was closed."""
-        data = save.load(cfg.SAVE_PATH)
-        if data is not None:
-            self.economy.aura = int(data["aura"])  # save.load() already sanitises this
-            self.generators.owned = _fit(data["generators_owned"], len(GENERATOR_DEFS), 0)
-            self.phonks.owned = _fit(data["phonks_owned"], len(PHONK_DEFS), False)
-            self.ego_poses.owned = _fit(data["ego_poses_owned"], len(EGO_POSE_DEFS), False)
-            self.mewing.levels = _fit(data["mewing_levels"], len(GENERATOR_DEFS), 0)
-            self.npc_mode.tier = max(0, min(data["npc_mode_tier"], len(NPC_TIER_DEFS)))
+    def _load_slot(self, slot_id):
+        """Restore state from the DB and credit NPC Mode offline earnings for
+        the time the game was closed."""
+        data = db.load_slot(self.db_path, slot_id)
+        if data is None:
+            return
+
+        self.economy.aura = data["aura"]
+        self.generators.owned = _fit(data["generators_owned"], len(GENERATOR_DEFS), 0)
+        self.phonks.owned = _fit(data["phonks_owned"], len(PHONK_DEFS), False)
+        self.ego_poses.owned = _fit(data["ego_poses_owned"], len(EGO_POSE_DEFS), False)
+        self.mewing.levels = _fit(data["mewing_levels"], len(GENERATOR_DEFS), 0)
+        self.npc_mode.tier = max(0, min(data["npc_mode_tier"], len(NPC_TIER_DEFS)))
 
         self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses)
 
-        if data is not None:
-            credited = save.apply_offline_earnings(data, self.economy, self.npc_mode)
-            if credited > 0:
-                self.gains.add(credited)
+        credited, elapsed = db.apply_offline_earnings(data, self.economy, self.npc_mode)
+        if credited > 0:
+            self.gains.add(credited)
+            self._welcome_back = {"credited": credited, "elapsed": elapsed}
 
-            # resume whichever Phonk was bought last, so returning players
-            # don't sit in silence until their next purchase
-            owned_indices = [i for i, on in enumerate(self.phonks.owned) if on]
-            if owned_indices:
-                self._play_phonk(PHONK_DEFS[owned_indices[-1]].file)
+        # resume whichever Phonk was bought last, so returning players
+        # don't sit in silence until their next purchase
+        owned_indices = [i for i, on in enumerate(self.phonks.owned) if on]
+        if owned_indices:
+            self._play_phonk(PHONK_DEFS[owned_indices[-1]].file)
 
     def _save(self):
-        save.save(cfg.SAVE_PATH, self.economy, self.generators,
-                   self.phonks, self.ego_poses, self.mewing, self.npc_mode)
+        if self.active_slot is None:
+            return
+        db.save_slot(self.db_path, self.active_slot, self.economy, self.generators,
+                      self.phonks, self.ego_poses, self.mewing, self.npc_mode)
+
+    def _persist_settings(self):
+        db.set_setting(self.db_path, "music_volume", self.music_volume)
+        db.set_setting(self.db_path, "sfx_volume", self.sfx_volume)
+
+    def set_music_volume(self, value):
+        self.music_volume = value
+        pygame.mixer.music.set_volume(value)
+
+    def set_sfx_volume(self, value):
+        self.sfx_volume = value
 
     def _play_phonk(self, filename):
         """Start `filename` (under assets/sounds/Musics/) looping forever.
@@ -98,6 +172,7 @@ class Game:
         decoded -- missing music should never crash the game."""
         try:
             pygame.mixer.music.load(asset_path("sounds", "Musics", filename))
+            pygame.mixer.music.set_volume(self.music_volume)
             pygame.mixer.music.play(loops=-1)
         except pygame.error:
             pass
@@ -118,26 +193,92 @@ class Game:
                 self.quit()
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    self.quit()
-                elif event.key == pygame.K_SPACE:
+                    self._handle_escape()
+                elif event.key == pygame.K_SPACE and self.state == "playing":
                     self.do_click()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                if self.button.contains(event.pos):
-                    self.do_click()
-                else:
-                    tab = self.shop.tab_at(event.pos)
-                    if tab is not None:
-                        self.shop.active_tab = tab
+                self._handle_click(event.pos)
+            elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                if self.state == "settings":
+                    self.settings_menu.handle_mouse_up()
+                    self._persist_settings()
+            elif event.type == pygame.MOUSEMOTION:
+                if self.state == "settings" and self.settings_menu.dragging:
+                    value = self.settings_menu.drag_value(event.pos[0])
+                    if self.settings_menu.dragging == "music":
+                        self.set_music_volume(value)
                     else:
-                        index = self.shop.index_at(event.pos)
-                        if index is not None:
-                            self.buy_active_tab(index)
-            elif event.type == pygame.MOUSEWHEEL:
-                if pygame.mouse.get_pos()[0] >= cfg.SHOP_PANEL_X:
+                        self.set_sfx_volume(value)
+            elif event.type == pygame.MOUSEWHEEL and self.state == "playing":
+                mx = pygame.mouse.get_pos()[0]
+                if mx >= cfg.SHOP_PANEL_X:
                     self.shop.scroll_by(-event.y * cfg.SHOP_SCROLL_STEP)
+                elif mx >= cfg.COLLECTION_PANEL_X:
+                    self.collection.scroll_by(-event.y * cfg.COLLECTION_SCROLL_STEP)
+
+    def _handle_escape(self):
+        if self.state == "playing":
+            self.exit_to_menu()
+        elif self.state == "welcome_back":
+            self._collect_welcome_back()
+        elif self.state == "menu":
+            self.quit()
+        else:
+            self.state = "menu"
+
+    def _handle_click(self, pos):
+        if self.state == "menu":
+            action = self.main_menu.action_at(pos)
+            if action == "play":
+                self._refresh_slots()
+                self.state = "slots"
+            elif action == "ranking":
+                self.state = "ranking"
+            elif action == "settings":
+                self.state = "settings"
+            elif action == "quit":
+                self.quit()
+        elif self.state == "slots":
+            kind, slot_id = self.slots_menu.hit_test(pos, self._slots_cache)
+            if kind == "back":
+                self.state = "menu"
+            elif kind == "new":
+                self.start_slot(slot_id, is_new=True)
+            elif kind == "continue":
+                self.start_slot(slot_id, is_new=False)
+            elif kind == "delete":
+                db.delete_slot(self.db_path, slot_id)
+                self._refresh_slots()
+        elif self.state == "settings":
+            kind, _name, _value = self.settings_menu.handle_mouse_down(pos)
+            if kind == "back":
+                self._persist_settings()
+                self.state = "menu"
+        elif self.state == "ranking":
+            if self.ranking_menu.hit_test(pos) == "back":
+                self.state = "menu"
+        elif self.state == "welcome_back":
+            if self.welcome_back_menu.hit_test(pos) == "collect":
+                self._collect_welcome_back()
+        elif self.state == "playing":
+            if self.button.contains(pos):
+                self.do_click()
+            else:
+                tab = self.shop.tab_at(pos)
+                if tab is not None:
+                    self.shop.active_tab = tab
+                else:
+                    index = self.shop.index_at(pos)
+                    if index is not None:
+                        self.buy_active_tab(index)
+
+    def _collect_welcome_back(self):
+        self._welcome_back = None
+        self.state = "playing"
 
     def quit(self):
-        self._save()
+        if self.state in ("playing", "welcome_back"):
+            self._save()
         self.running = False
 
     def do_click(self):
@@ -170,6 +311,9 @@ class Game:
 
     # -- update -------------------------------------------------------
     def update(self, dt):
+        if self.state != "playing":
+            return
+
         self.economy.update(dt)
         self.button.update(dt, pygame.mouse.get_pos())
         self.glow.update(dt)
@@ -185,10 +329,23 @@ class Game:
     # -- draw ---------------------------------------------------------
     def draw(self):
         s = self.screen
-        s.blit(self.background, (0, 0))
-        self.glow.draw(s, self.button.energy)
-        self.button.draw(s)
-        self.gains.draw(s)
-        self.hud.draw(s, self.economy.aura, self.economy.per_second)
-        self.shop.draw(s, self.generators, self.economy,
-                        self.phonks, self.ego_poses, self.mewing, self.npc_mode)
+        if self.state == "menu":
+            self.main_menu.draw(s)
+        elif self.state == "slots":
+            self.slots_menu.draw(s, self._slots_cache)
+        elif self.state == "settings":
+            self.settings_menu.draw(s, self.music_volume, self.sfx_volume)
+        elif self.state == "ranking":
+            self.ranking_menu.draw(s)
+        elif self.state == "welcome_back":
+            self.welcome_back_menu.draw(s, self._welcome_back["credited"],
+                                         self._welcome_back["elapsed"])
+        elif self.state == "playing":
+            s.blit(self.background, (0, 0))
+            self.glow.draw(s, self.button.energy)
+            self.button.draw(s)
+            self.gains.draw(s)
+            self.hud.draw(s, self.economy.aura, self.economy.per_second)
+            self.collection.draw(s, self.generators)
+            self.shop.draw(s, self.generators, self.economy,
+                            self.phonks, self.ego_poses, self.mewing, self.npc_mode)

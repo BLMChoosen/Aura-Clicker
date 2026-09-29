@@ -15,41 +15,42 @@ if __package__ in (None, ""):        # allow `python tests/test_smoke.py`
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import contextlib
-import json
 import tempfile
+import time
 
-import pygame  # noqa: E402
+import pygame
 
-from aura_clicker.app import Game  # noqa: E402
-from aura_clicker.config import settings as cfg  # noqa: E402
-from aura_clicker.systems.ego_poses import EGO_POSE_DEFS  # noqa: E402
-from aura_clicker.systems.generators import GENERATOR_DEFS  # noqa: E402
-from aura_clicker.systems.npc_mode import NPC_TIER_DEFS  # noqa: E402
-from aura_clicker.systems.phonks import PHONK_DEFS  # noqa: E402
-from aura_clicker.utils import clear_font_cache  # noqa: E402
+from aura_clicker.app import Game
+from aura_clicker.config import settings as cfg
+from aura_clicker.systems import db
+from aura_clicker.systems.ego_poses import EGO_POSE_DEFS
+from aura_clicker.systems.generators import GENERATOR_DEFS
+from aura_clicker.systems.npc_mode import NPC_TIER_DEFS
+from aura_clicker.systems.phonks import PHONK_DEFS
+from aura_clicker.utils import clear_font_cache
 
 
 @contextlib.contextmanager
-def temp_save_path():
-    """Point cfg.SAVE_PATH at a throwaway file for the duration of a test, so
-    tests never read/write the real savegame.json next to main.py."""
-    fd, path = tempfile.mkstemp(suffix=".json")
+def temp_db_path():
+    """Point cfg.DB_PATH at a throwaway file for the duration of a test, so
+    tests never read/write the real aura_clicker.db next to main.py."""
+    fd, path = tempfile.mkstemp(suffix=".db")
     os.close(fd)
-    os.remove(path)   # save.load() treats "file absent" as "no save yet"
-    original = cfg.SAVE_PATH
-    cfg.SAVE_PATH = path
+    os.remove(path)   # db.load_slot() treats "no row" as "empty slot"
+    original = cfg.DB_PATH
+    cfg.DB_PATH = path
     try:
         yield path
     finally:
-        cfg.SAVE_PATH = original
-        for candidate in (path, path + ".tmp"):
-            if os.path.exists(candidate):
-                os.remove(candidate)
+        cfg.DB_PATH = original
+        if os.path.exists(path):
+            os.remove(path)
 
 
 def test_core_invariants():
-    with temp_save_path():
+    with temp_db_path():
         game = Game()
+        game.start_slot(0, is_new=True)
         btn = game.button
 
         # 1. update + draw survive a wide range of frame times, including a huge stall
@@ -100,8 +101,9 @@ def test_core_invariants():
 
 def test_generator_shop():
     clear_font_cache()   # test_core_invariants may have already quit pygame.font
-    with temp_save_path():
+    with temp_db_path():
         game = Game()
+        game.start_slot(0, is_new=True)
 
         # 0. starts on the Brainrot tab
         assert game.shop.active_tab == 0
@@ -142,8 +144,9 @@ def test_generator_shop():
 
 def test_shop_tabs():
     clear_font_cache()
-    with temp_save_path():
+    with temp_db_path():
         game = Game()
+        game.start_slot(0, is_new=True)
 
         # 1. all 5 tabs resolve their tab-bar rect to the right index
         for i in range(5):
@@ -197,8 +200,9 @@ def test_shop_tabs():
 
 def test_save_load():
     clear_font_cache()
-    with temp_save_path() as path:
+    with temp_db_path() as path:
         game = Game()
+        game.start_slot(0, is_new=True)
         game.economy.aura = 12_345
         game.generators.owned[0] = 3
         game.npc_mode.tier = 1   # unlock NPC Mode so offline earnings apply
@@ -206,25 +210,69 @@ def test_save_load():
         game._save()
 
         # backdate the save by one hour so a reload finds elapsed offline time
-        with open(path, "r") as f:
-            data = json.load(f)
+        data = db.load_slot(path, 0)
         per_second_at_save = data["per_second_at_save"]
         assert per_second_at_save > 0.0
-        data["saved_at"] -= 3600
-        with open(path, "w") as f:
-            json.dump(data, f)
+        conn_path = path
+        import sqlite3
+        conn = sqlite3.connect(conn_path)
+        conn.execute("UPDATE slots SET saved_at = ? WHERE slot_id = 0", (time.time() - 3600,))
+        conn.commit()
+        conn.close()
 
         reloaded = Game()
+        reloaded.start_slot(0, is_new=False)
         assert reloaded.generators.owned[0] == 3
         # aura should be the saved amount PLUS ~1h of NPC Mode offline earnings
         expected_min = 12_345 + int(3600 * per_second_at_save * (NPC_TIER_DEFS[0].offline_rate_pct / 100.0) * 0.9)
         assert reloaded.economy.aura >= expected_min
 
-        # a fresh path (no save file at all) falls back to a clean game
-        os.remove(path)
+        # an empty slot (never saved) falls back to a clean game
         fresh = Game()
+        fresh.start_slot(1, is_new=False)
         assert fresh.economy.aura == 0
         assert fresh.generators.owned == [0] * len(GENERATOR_DEFS)
+
+    pygame.quit()
+
+
+def test_slots_and_menu_state():
+    clear_font_cache()
+    with temp_db_path() as path:
+        game = Game()
+
+        # 1. starts on the main menu, not in gameplay
+        assert game.state == "menu"
+
+        # 2. PLAY takes us to the slot picker; all 4 slots start empty
+        assert game.main_menu.action_at(game.main_menu.buttons[0][2].center) == "play"
+        game._refresh_slots()
+        assert game._slots_cache == {0: None, 1: None, 2: None, 3: None}
+
+        # 3. starting a new save enters "playing" with a fresh economy
+        game.start_slot(2, is_new=True)
+        assert game.state == "playing"
+        assert game.active_slot == 2
+        assert game.economy.aura == 0
+
+        # 4. leaving to the menu saves the slot; it now shows up as occupied
+        game.economy.aura = 500
+        game.exit_to_menu()
+        assert game.state == "menu"
+        assert game.active_slot is None
+        slots = db.list_slots(path)
+        assert slots[2]["aura"] == 500
+        assert slots[0] is None and slots[1] is None and slots[3] is None
+
+        # 5. continuing that slot restores the aura
+        game.start_slot(2, is_new=False)
+        assert game.economy.aura == 500
+
+        # 6. settings persist across a fresh Game() instance
+        game.set_music_volume(0.25)
+        game._persist_settings()
+        again = Game()
+        assert abs(again.music_volume - 0.25) < 1e-9
 
     pygame.quit()
 
@@ -234,4 +282,5 @@ if __name__ == "__main__":
     test_generator_shop()
     test_shop_tabs()
     test_save_load()
+    test_slots_and_menu_state()
     print("smoke test OK")

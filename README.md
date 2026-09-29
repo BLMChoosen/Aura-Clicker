@@ -8,8 +8,13 @@ pip install -r requirements.txt
 python main.py
 ```
 
+Start on the main menu: **PLAY** opens the 4 save-slot picker (continue an
+existing slot or start a new one), **RANKING** shows a placeholder aura
+leaderboard, **SETTINGS** has music/SFX volume sliders.
+
 * **Left click** the button (or press **SPACE**) to do the six seven.
-* **ESC** quits.
+* **ESC** returns to the main menu while playing (and saves); quits from the
+  main menu.
 
 ## The two memes it's built on
 
@@ -77,10 +82,11 @@ aura_clicker/
     ego_poses.py             Ego Poses: one-time upgrades, global % boost to aura/click
     mewing.py                 Mewing: per-Brainrot leveling track, boosts one generator
     npc_mode.py               NPC Mode: tiered track, tiny % of aura/sec earned offline
-    save.py                    save/load to JSON + offline-earnings calculation
+    db.py                      SQLite save slots + settings, offline-earnings calculation
   ui/
     hud.py                  Hud: AURA label, counter, hint line
     shop.py                 Shop: 5-tab panel (Brainrot/Phonks/Ego Poses/Mewing/NPC Mode)
+    menu.py                 MainMenu / SlotsMenu / SettingsMenu / RankingMenu
   utils/
     easing.py               clamp / smoothstep / lerp  (pure maths)
     fonts.py                font loading + cache
@@ -94,8 +100,9 @@ tools/preview.py            render a few frames to PNG
 
 Done so far: the 10-Brainrot generator panel, global % upgrades (Phonks for
 aura/sec, Ego Poses for aura/click), a per-Brainrot leveling track (Mewing),
-a tiny offline-earnings track (NPC Mode), and JSON save/load with offline
-crediting. Remaining obvious Cookie-Clicker directions: number abbreviations
-(`1.2K`, `3.4M`), golden-cookie-style random "aura +10000" bonuses, sound. The
-structure is set up for it — each is a new module under `systems/` (or `ui/`,
-`effects/`) that hangs off `Game`.
+a tiny offline-earnings track (NPC Mode), a main menu with a 4-slot SQLite
+save system, volume settings, and a placeholder aura ranking. Remaining
+obvious Cookie-Clicker directions: number abbreviations (`1.2K`, `3.4M`),
+golden-cookie-style random "aura +10000" bonuses, real SFX, an online
+leaderboard. The structure is set up for it — each is a new module under
+`systems/` (or `ui/`, `effects/`) that hangs off `Game`.

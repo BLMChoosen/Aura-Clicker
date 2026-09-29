@@ -3,8 +3,11 @@ import pygame
 
 _font_cache = {}
 
-# Preference order: a chunky sans if the OS has one, else pygame's bundled default.
+# Preference order: comic-sans-style handwriting fonts first (the game's
+# theme), falling back to a chunky sans if the OS has neither, else pygame's
+# bundled default.
 _PREFERRED = (
+    "Comic Sans MS", "Comic Sans", "Comic Neue", "Chalkboard SE",
     "Arial Black", "Impact", "Franklin Gothic Heavy",
     "Verdana", "Arial", "DejaVu Sans", "Liberation Sans",
 )

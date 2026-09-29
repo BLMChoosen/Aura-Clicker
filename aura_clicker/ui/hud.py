@@ -2,6 +2,7 @@
 import pygame
 
 from aura_clicker.config import settings as cfg
+from aura_clicker.ui.widgets import draw_outlined_text, render_outlined_text
 from aura_clicker.utils import load_font, smoothstep
 
 
@@ -22,10 +23,9 @@ class Hud:
         cx = cfg.SCENE_WIDTH // 2
         h = cfg.WINDOW_SIZE[1]
 
-        label = self.label_font.render("AURA", True, cfg.HUD_DIM)
-        surface.blit(label, label.get_rect(midtop=(cx, 24)))
+        draw_outlined_text(surface, "AURA", self.label_font, cfg.HUD_COLOR, midtop=(cx, 24))
 
-        num = self.aura_font.render(f"{aura:,}", True, cfg.HUD_COLOR)
+        num = render_outlined_text(f"{aura:,}", self.aura_font, cfg.HUD_COLOR)
         scale = 1.0 + cfg.AURA_POP_SCALE * smoothstep(self._pop)
         if scale > 1.001:
             num = pygame.transform.rotozoom(num, 0.0, scale)
@@ -33,8 +33,8 @@ class Hud:
         surface.blit(num, num_rect)
 
         if per_second > 0:
-            rate = self.label_font.render(f"+{per_second:,.1f}/s", True, cfg.GAIN_TEXT_COLOR)
-            surface.blit(rate, rate.get_rect(midtop=(cx, num_rect.bottom + 2)))
+            draw_outlined_text(surface, f"+{per_second:,.1f}/s", self.label_font,
+                                cfg.GAIN_TEXT_COLOR, midtop=(cx, num_rect.bottom + 2))
 
-        hint = self.label_font.render("click the six seven  ·  farm aura", True, cfg.HUD_DIM)
-        surface.blit(hint, hint.get_rect(midbottom=(cx, h - 20)))
+        draw_outlined_text(surface, "click the six seven  ·  farm aura", self.label_font,
+                            cfg.HUD_COLOR, midbottom=(cx, h - 20))

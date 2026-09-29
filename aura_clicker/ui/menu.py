@@ -1,0 +1,343 @@
+"""Menu screens: main menu, save-slot picker, settings, and the (placeholder)
+ranking board. Each screen owns its own widget rects and exposes a hit-test
+plus a ``draw`` -- :class:`~aura_clicker.app.Game` just dispatches to
+whichever screen is active for the current state.
+"""
+import pygame
+
+from aura_clicker.config import settings as cfg
+from aura_clicker.ui.widgets import draw_bevel_button, draw_outlined_text
+from aura_clicker.utils import clamp, load_font
+
+
+def _button_rect(cx, cy, w=None, h=None):
+    w = w or cfg.MENU_BUTTON_WIDTH
+    h = h or cfg.MENU_BUTTON_HEIGHT
+    rect = pygame.Rect(0, 0, w, h)
+    rect.center = (cx, cy)
+    return rect
+
+
+def _draw_back_button(surface, rect, font):
+    mouse = pygame.mouse.get_pos()
+    bg = cfg.MENU_BUTTON_BG_HOVER if rect.collidepoint(mouse) else cfg.MENU_BUTTON_BG
+    draw_bevel_button(surface, rect, bg, cfg.MENU_BUTTON_SHADOW)
+    draw_outlined_text(surface, "< BACK", font, cfg.MENU_BUTTON_TEXT, center=rect.center)
+
+
+def _format_duration(seconds):
+    """"2h 15m" / "15m 30s" / "42s" -- whichever two units are most relevant."""
+    seconds = int(seconds)
+    hours, rem = divmod(seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours > 0:
+        return f"{hours}h {minutes}m"
+    if minutes > 0:
+        return f"{minutes}m {secs}s"
+    return f"{secs}s"
+
+
+class MainMenu:
+    ITEMS = (
+        ("play", "PLAY"),
+        ("ranking", "RANKING"),
+        ("settings", "SETTINGS"),
+        ("quit", "QUIT"),
+    )
+
+    def __init__(self):
+        self.title_font = load_font(cfg.MENU_TITLE_FONT_SIZE)
+        self.subtitle_font = load_font(cfg.MENU_SUBTITLE_FONT_SIZE)
+        self.button_font = load_font(cfg.MENU_BUTTON_FONT_SIZE)
+
+        cx = cfg.WINDOW_SIZE[0] // 2
+        top = cfg.WINDOW_SIZE[1] // 2 - 30
+        step = cfg.MENU_BUTTON_HEIGHT + cfg.MENU_BUTTON_GAP
+        self.buttons = [
+            (action, label, _button_rect(cx, top + i * step))
+            for i, (action, label) in enumerate(self.ITEMS)
+        ]
+
+    def action_at(self, pos):
+        for action, _label, rect in self.buttons:
+            if rect.collidepoint(pos):
+                return action
+        return None
+
+    def draw(self, surface):
+        surface.fill(cfg.BACKGROUND_BOTTOM)
+        cx = cfg.WINDOW_SIZE[0] // 2
+
+        draw_outlined_text(surface, "AURA CLICKER", self.title_font, cfg.HUD_COLOR,
+                            center=(cx, cfg.WINDOW_SIZE[1] // 2 - 170))
+
+        subtitle = self.subtitle_font.render(
+            "click the six seven  ·  farm aura", True, cfg.HUD_DIM)
+        surface.blit(subtitle, subtitle.get_rect(center=(cx, cfg.WINDOW_SIZE[1] // 2 - 120)))
+
+        mouse = pygame.mouse.get_pos()
+        for _action, label, rect in self.buttons:
+            hover = rect.collidepoint(mouse)
+            bg = cfg.MENU_BUTTON_BG_HOVER if hover else cfg.MENU_BUTTON_BG
+            draw_bevel_button(surface, rect, bg, cfg.MENU_BUTTON_SHADOW)
+            draw_outlined_text(surface, label, self.button_font, cfg.MENU_BUTTON_TEXT,
+                                center=rect.center)
+
+
+class SlotsMenu:
+    """4 save-slot cards, 2x2. A card is a single "continue"/"new save"
+    button; a filled card also gets a small delete ("X") corner button."""
+
+    def __init__(self):
+        self.title_font = load_font(cfg.MENU_BUTTON_FONT_SIZE)
+        self.name_font = load_font(cfg.SHOP_NAME_FONT_SIZE + 4)
+        self.detail_font = load_font(cfg.SHOP_DETAIL_FONT_SIZE)
+        self.back_font = load_font(cfg.LABEL_FONT_SIZE)
+        self.x_font = load_font(cfg.SHOP_DETAIL_FONT_SIZE)
+
+        cols, rows = 2, 2
+        w, h, gap = cfg.SLOT_CARD_WIDTH, cfg.SLOT_CARD_HEIGHT, cfg.SLOT_CARD_GAP
+        total_w = cols * w + (cols - 1) * gap
+        total_h = rows * h + (rows - 1) * gap
+        origin_x = cfg.WINDOW_SIZE[0] // 2 - total_w // 2
+        origin_y = cfg.WINDOW_SIZE[1] // 2 - total_h // 2 + 30
+
+        self.cards = []
+        for i in range(cfg.SAVE_SLOT_COUNT):
+            col, row = i % cols, i // cols
+            x = origin_x + col * (w + gap)
+            y = origin_y + row * (h + gap)
+            self.cards.append(pygame.Rect(x, y, w, h))
+
+        self.back_rect = pygame.Rect(24, 24, *cfg.MENU_BACK_BUTTON_SIZE)
+
+    def delete_rect(self, index):
+        card = self.cards[index]
+        size = cfg.SLOT_DELETE_SIZE
+        return pygame.Rect(card.right - size - 8, card.top + 8, size, size)
+
+    def hit_test(self, pos, slots):
+        if self.back_rect.collidepoint(pos):
+            return ("back", None)
+        for i, card in enumerate(self.cards):
+            if slots.get(i) is not None and self.delete_rect(i).collidepoint(pos):
+                return ("delete", i)
+            if card.collidepoint(pos):
+                return ("continue" if slots.get(i) is not None else "new", i)
+        return (None, None)
+
+    def draw(self, surface, slots):
+        surface.fill(cfg.BACKGROUND_BOTTOM)
+        cx = cfg.WINDOW_SIZE[0] // 2
+
+        draw_outlined_text(surface, "SELECT A SAVE", self.title_font, cfg.HUD_COLOR,
+                            midtop=(cx, 50))
+
+        mouse = pygame.mouse.get_pos()
+        for i, card in enumerate(self.cards):
+            data = slots.get(i)
+            hover = card.collidepoint(mouse)
+            if data is None:
+                bg, shadow = cfg.SLOT_CARD_EMPTY_BG, cfg.SLOT_CARD_EMPTY_SHADOW
+                if hover:
+                    bg = cfg.MENU_BUTTON_BG_HOVER
+            else:
+                bg, shadow = cfg.SLOT_CARD_BG, cfg.SLOT_CARD_SHADOW
+                if hover:
+                    bg = cfg.MENU_BUTTON_BG_HOVER
+            draw_bevel_button(surface, card, bg, shadow)
+
+            text_color = (30, 30, 30) if data is None else (255, 255, 255)
+            label = self.name_font.render(f"SLOT {i + 1}", True, text_color)
+            surface.blit(label, label.get_rect(topleft=(card.x + 16, card.y + 12)))
+
+            if data is None:
+                hint = self.detail_font.render(
+                    "Empty -- click to start a new save", True, (90, 90, 90))
+                surface.blit(hint, hint.get_rect(topleft=(card.x + 16, card.y + 46)))
+            else:
+                aura = self.detail_font.render(f"{data['aura']:,} aura", True, (255, 255, 255))
+                surface.blit(aura, aura.get_rect(topleft=(card.x + 16, card.y + 44)))
+                rate = self.detail_font.render(
+                    f"+{data['per_second_at_save']:,.1f}/s", True, cfg.GAIN_TEXT_COLOR)
+                surface.blit(rate, rate.get_rect(topleft=(card.x + 16, card.y + 68)))
+
+                del_rect = self.delete_rect(i)
+                pygame.draw.rect(surface, cfg.SLOT_CARD_EMPTY_BG, del_rect, border_radius=6)
+                pygame.draw.rect(surface, cfg.OUTLINE_COLOR, del_rect, 2, border_radius=6)
+                x_text = self.x_font.render("X", True, (30, 30, 30))
+                surface.blit(x_text, x_text.get_rect(center=del_rect.center))
+
+        _draw_back_button(surface, self.back_rect, self.back_font)
+
+
+class SettingsMenu:
+    """Music/SFX volume sliders. Dragging is driven by Game via
+    handle_mouse_down/drag_value/handle_mouse_up (mouse-motion routing lives
+    in Game.handle_events, since only it sees MOUSEMOTION events)."""
+
+    def __init__(self):
+        self.title_font = load_font(cfg.MENU_BUTTON_FONT_SIZE)
+        self.label_font = load_font(cfg.LABEL_FONT_SIZE)
+        self.back_font = load_font(cfg.LABEL_FONT_SIZE)
+
+        cx = cfg.WINDOW_SIZE[0] // 2
+        top = cfg.WINDOW_SIZE[1] // 2 - 40
+        self.sliders = {
+            "music": pygame.Rect(0, 0, cfg.SLIDER_WIDTH, cfg.SLIDER_HEIGHT),
+            "sfx": pygame.Rect(0, 0, cfg.SLIDER_WIDTH, cfg.SLIDER_HEIGHT),
+        }
+        self.sliders["music"].center = (cx, top)
+        self.sliders["sfx"].center = (cx, top + cfg.SLIDER_GAP)
+        self.labels = {"music": "MUSIC VOLUME", "sfx": "SFX VOLUME"}
+
+        self.back_rect = pygame.Rect(24, 24, *cfg.MENU_BACK_BUTTON_SIZE)
+        self.dragging = None   # "music" | "sfx" | None
+
+    def _handle_pos(self, rect, value):
+        return (rect.x + int(value * rect.width), rect.centery)
+
+    def _value_at(self, rect, pos_x):
+        return clamp((pos_x - rect.x) / rect.width, 0.0, 1.0)
+
+    def handle_mouse_down(self, pos):
+        """Returns ("back", None), ("slider", name, value) or (None, None)."""
+        if self.back_rect.collidepoint(pos):
+            return ("back", None, None)
+        for name, rect in self.sliders.items():
+            if rect.inflate(0, cfg.SLIDER_HANDLE_RADIUS * 2).collidepoint(pos):
+                self.dragging = name
+                return ("slider", name, self._value_at(rect, pos[0]))
+        return (None, None, None)
+
+    def handle_mouse_up(self):
+        self.dragging = None
+
+    def drag_value(self, pos_x):
+        """Value 0..1 for the slider currently being dragged, or None."""
+        if self.dragging is None:
+            return None
+        return self._value_at(self.sliders[self.dragging], pos_x)
+
+    def draw(self, surface, music_volume, sfx_volume):
+        surface.fill(cfg.BACKGROUND_BOTTOM)
+        cx = cfg.WINDOW_SIZE[0] // 2
+
+        draw_outlined_text(surface, "SETTINGS", self.title_font, cfg.HUD_COLOR, midtop=(cx, 50))
+
+        self._draw_slider(surface, "music", music_volume)
+        self._draw_slider(surface, "sfx", sfx_volume)
+
+        _draw_back_button(surface, self.back_rect, self.back_font)
+
+    def _draw_slider(self, surface, name, value):
+        rect = self.sliders[name]
+        label_surf = self.label_font.render(
+            f"{self.labels[name]}  {round(value * 100)}%", True, cfg.HUD_DIM)
+        surface.blit(label_surf, label_surf.get_rect(midbottom=(rect.centerx, rect.top - 16)))
+
+        pygame.draw.rect(surface, cfg.SHOP_ROW_UNAFFORDABLE_BG, rect, border_radius=4)
+        fill = rect.copy()
+        fill.width = max(4, int(rect.width * value))
+        pygame.draw.rect(surface, cfg.ACCENT_ORANGE, fill, border_radius=4)
+        handle_pos = self._handle_pos(rect, value)
+        pygame.draw.circle(surface, (255, 255, 255), handle_pos, cfg.SLIDER_HANDLE_RADIUS)
+        pygame.draw.circle(surface, cfg.OUTLINE_COLOR, handle_pos, cfg.SLIDER_HANDLE_RADIUS, 2)
+
+
+class RankingMenu:
+    """Placeholder leaderboard -- no online backend yet, just static rows."""
+
+    PLACEHOLDER = (
+        ("SigmaGrindset", 45_231_890),
+        ("AuraFarmer67", 31_004_552),
+        ("MewingMaster", 18_772_004),
+        ("NPCOverlord", 9_450_120),
+        ("BrainrotBaron", 4_200_069),
+    )
+
+    def __init__(self):
+        self.title_font = load_font(cfg.MENU_BUTTON_FONT_SIZE)
+        self.row_font = load_font(cfg.SHOP_NAME_FONT_SIZE + 4)
+        self.note_font = load_font(cfg.SHOP_DETAIL_FONT_SIZE)
+        self.back_font = load_font(cfg.LABEL_FONT_SIZE)
+        self.back_rect = pygame.Rect(24, 24, *cfg.MENU_BACK_BUTTON_SIZE)
+
+    def hit_test(self, pos):
+        return "back" if self.back_rect.collidepoint(pos) else None
+
+    def draw(self, surface):
+        surface.fill(cfg.BACKGROUND_BOTTOM)
+        cx = cfg.WINDOW_SIZE[0] // 2
+
+        draw_outlined_text(surface, "AURA RANKING", self.title_font, cfg.HUD_COLOR,
+                            midtop=(cx, 50))
+
+        top = 130
+        for i, (name, score) in enumerate(self.PLACEHOLDER):
+            y = top + i * 42
+            rank = self.row_font.render(f"#{i + 1}", True, cfg.HUD_DIM)
+            surface.blit(rank, rank.get_rect(topleft=(cx - 220, y)))
+            nm = self.row_font.render(name, True, cfg.HUD_COLOR)
+            surface.blit(nm, nm.get_rect(topleft=(cx - 160, y)))
+            sc = self.row_font.render(f"{score:,}", True, cfg.GAIN_TEXT_COLOR)
+            surface.blit(sc, sc.get_rect(topright=(cx + 220, y)))
+
+        note = self.note_font.render(
+            "placeholder data -- online leaderboard coming soon", True, cfg.HUD_DIM)
+        surface.blit(note, note.get_rect(midbottom=(cx, cfg.WINDOW_SIZE[1] - 30)))
+
+        _draw_back_button(surface, self.back_rect, self.back_font)
+
+
+class WelcomeBackMenu:
+    """Offline-progress summary shown right after loading a save that earned
+    NPC Mode offline aura -- "you were away Xh Ym, +N aura" plus a big
+    COLLECT button that hands control back to the ``playing`` state."""
+
+    def __init__(self):
+        self.title_font = load_font(cfg.WELCOME_BACK_TITLE_FONT_SIZE)
+        self.subtitle_font = load_font(cfg.WELCOME_BACK_SUBTITLE_FONT_SIZE)
+        self.amount_font = load_font(cfg.WELCOME_BACK_AMOUNT_FONT_SIZE)
+        self.label_font = load_font(cfg.WELCOME_BACK_LABEL_FONT_SIZE)
+        self.button_font = load_font(cfg.MENU_BUTTON_FONT_SIZE)
+
+        cx, cy = cfg.WINDOW_SIZE[0] // 2, cfg.WINDOW_SIZE[1] // 2
+        self.card_rect = _button_rect(cx, cy + 10, cfg.WELCOME_BACK_CARD_WIDTH,
+                                       cfg.WELCOME_BACK_CARD_HEIGHT)
+        self.collect_rect = _button_rect(
+            cx, self.card_rect.bottom + 60,
+            cfg.WELCOME_BACK_BUTTON_WIDTH, cfg.WELCOME_BACK_BUTTON_HEIGHT)
+
+    def hit_test(self, pos):
+        return "collect" if self.collect_rect.collidepoint(pos) else None
+
+    def draw(self, surface, credited, elapsed_seconds):
+        surface.fill(cfg.BACKGROUND_BOTTOM)
+        cx = cfg.WINDOW_SIZE[0] // 2
+
+        draw_outlined_text(surface, "WELCOME BACK!", self.title_font, cfg.HUD_COLOR,
+                            midtop=(cx, self.card_rect.top - 90))
+
+        away = _format_duration(elapsed_seconds)
+        subtitle = self.subtitle_font.render(f"You were away for {away}", True, cfg.HUD_DIM)
+        surface.blit(subtitle, subtitle.get_rect(midtop=(cx, self.card_rect.top - 34)))
+
+        draw_bevel_button(surface, self.card_rect, cfg.WELCOME_BACK_CARD_BG,
+                           cfg.WELCOME_BACK_CARD_BG, outline=cfg.WELCOME_BACK_CARD_BORDER,
+                           shadow_offset=0)
+
+        label = self.label_font.render("NPC Mode kept farming while you were gone",
+                                        True, (235, 225, 255))
+        surface.blit(label, label.get_rect(midtop=(cx, self.card_rect.top + 34)))
+
+        draw_outlined_text(surface, f"+{credited:,} aura", self.amount_font,
+                            cfg.WELCOME_BACK_AMOUNT_COLOR,
+                            center=(cx, self.card_rect.centery + 24))
+
+        mouse = pygame.mouse.get_pos()
+        hover = self.collect_rect.collidepoint(mouse)
+        bg = cfg.MENU_BUTTON_BG_HOVER if hover else cfg.WELCOME_BACK_BUTTON_BG
+        draw_bevel_button(surface, self.collect_rect, bg, cfg.WELCOME_BACK_BUTTON_SHADOW)
+        draw_outlined_text(surface, "COLLECT", self.button_font, (255, 255, 255),
+                            center=self.collect_rect.center)
