@@ -1,7 +1,13 @@
 """Surface builders (gradient, glow) and alpha-correct blitting."""
 import pygame
 
+from aura_clicker.config import settings as cfg
 from aura_clicker.utils.easing import clamp, lerp
+
+_ANCHOR_KWARGS = (
+    "center", "topleft", "topright", "bottomleft", "bottomright",
+    "midtop", "midbottom", "midleft", "midright",
+)
 
 
 def draw_alpha(dest, src, center, alpha):
@@ -43,3 +49,34 @@ def make_radial_glow(radius, color, steps=64, falloff=2.6):
         a = int(255 * (1.0 - frac) ** falloff)
         pygame.draw.circle(surf, (color[0], color[1], color[2], a), center, radius * frac)
     return surf
+
+
+def render_outlined_text(text, font, fg, outline_color=None, outline_width=2):
+    """Render `text` with a dark outline behind a bold fill, as one
+    SRCALPHA surface -- useful when the caller needs to transform the
+    result further (e.g. HUD's pop-scale rotozoom)."""
+    outline_color = cfg.TEXT_OUTLINE_COLOR if outline_color is None else outline_color
+
+    fill = font.render(text, True, fg)
+    pad = outline_width * 2
+    combined = pygame.Surface(
+        (fill.get_width() + pad * 2, fill.get_height() + pad * 2), pygame.SRCALPHA)
+
+    outline = font.render(text, True, outline_color)
+    for dx in range(-outline_width, outline_width + 1):
+        for dy in range(-outline_width, outline_width + 1):
+            if dx == 0 and dy == 0:
+                continue
+            combined.blit(outline, (pad + dx, pad + dy))
+    combined.blit(fill, (pad, pad))
+    return combined
+
+
+def draw_outlined_text(surface, text, font, fg, outline_color=None, outline_width=2, **anchor):
+    """Render + blit outlined text at one Rect anchor kwarg (`center=`,
+    `topleft=`, etc. -- exactly one must be given)."""
+    keys = [k for k in anchor if k in _ANCHOR_KWARGS]
+    if len(keys) != 1:
+        raise ValueError("draw_outlined_text needs exactly one anchor kwarg")
+    combined = render_outlined_text(text, font, fg, outline_color, outline_width)
+    surface.blit(combined, combined.get_rect(**anchor))

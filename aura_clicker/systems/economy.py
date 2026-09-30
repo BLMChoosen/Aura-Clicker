@@ -26,6 +26,7 @@ class Economy:
         self.per_second_mult = 1.0
         self.per_click = float(self.base_per_click)
         self.per_second = 0.0
+        self.click_multiplier = 1.0
         self._fraction = 0.0        # sub-1 passive aura carried between frames
         self._click_fraction = 0.0  # sub-1 click aura carried between clicks
 
@@ -43,14 +44,15 @@ class Economy:
         ego_bonus_pct = ego_poses.total_bonus_pct()
         self.per_click = self.base_per_click + self.per_second * (ego_bonus_pct / 100.0)
 
-    def click(self):
+    def click(self, multiplier=1.0):
         """Apply one click. Returns the whole int amount gained (for the pop-up).
 
         `per_click` can be fractional (Ego Poses add a % of per_second), so the
         leftover fraction is carried to the next click instead of being added
         to `aura` -- that keeps `aura` a pure int with no lost progress.
         """
-        self._click_fraction += self.per_click
+        effective_click = self.per_click * self.click_multiplier * multiplier
+        self._click_fraction += effective_click
         whole = int(self._click_fraction)
         self._click_fraction -= whole
         self.aura += whole

@@ -37,6 +37,12 @@ def _connect(db_path):
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.executescript(_SCHEMA)
+    cursor = conn.execute("PRAGMA table_info(slots)")
+    cols = {row["name"] for row in cursor.fetchall()}
+    if "ohio_buff_remaining" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN ohio_buff_remaining REAL DEFAULT 0.0")
+    if "ohio_cooldown_remaining" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN ohio_cooldown_remaining REAL DEFAULT 0.0")
     return conn
 
 
@@ -62,6 +68,7 @@ def _safe_float(value, default=0.0):
 
 
 def _row_to_dict(row):
+    keys = row.keys()
     return {
         "aura": _safe_int(row["aura"]),
         "per_second_at_save": _safe_float(row["per_second_at_save"]),
@@ -72,6 +79,8 @@ def _row_to_dict(row):
         "ego_poses_owned": list(json.loads(row["ego_poses_owned"])),
         "mewing_levels": [_safe_int(v) for v in json.loads(row["mewing_levels"])],
         "npc_mode_tier": _safe_int(row["npc_mode_tier"]),
+        "ohio_buff_remaining": _safe_float(row["ohio_buff_remaining"]) if "ohio_buff_remaining" in keys else 0.0,
+        "ohio_cooldown_remaining": _safe_float(row["ohio_cooldown_remaining"]) if "ohio_cooldown_remaining" in keys else 0.0,
     }
 
 
@@ -100,19 +109,21 @@ def load_slot(db_path, slot_id):
         return None
 
 
-def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, npc_mode):
+def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, npc_mode, ohio_event=None):
     """Upsert slot `slot_id` from the live system objects."""
     conn = _connect(db_path)
     try:
         existing = conn.execute(
             "SELECT created_at FROM slots WHERE slot_id = ?", (slot_id,)).fetchone()
         created_at = existing["created_at"] if existing is not None else time.time()
+        ohio_buff = float(ohio_event.buff_remaining) if ohio_event is not None else 0.0
+        ohio_cooldown = float(ohio_event.cooldown_remaining) if ohio_event is not None else 0.0
         conn.execute(
             """INSERT INTO slots
                    (slot_id, aura, per_second_at_save, saved_at, created_at,
                     generators_owned, phonks_owned, ego_poses_owned, mewing_levels,
-                    npc_mode_tier)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    npc_mode_tier, ohio_buff_remaining, ohio_cooldown_remaining)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(slot_id) DO UPDATE SET
                    aura=excluded.aura,
                    per_second_at_save=excluded.per_second_at_save,
@@ -121,12 +132,14 @@ def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, 
                    phonks_owned=excluded.phonks_owned,
                    ego_poses_owned=excluded.ego_poses_owned,
                    mewing_levels=excluded.mewing_levels,
-                   npc_mode_tier=excluded.npc_mode_tier""",
+                   npc_mode_tier=excluded.npc_mode_tier,
+                   ohio_buff_remaining=excluded.ohio_buff_remaining,
+                   ohio_cooldown_remaining=excluded.ohio_cooldown_remaining""",
             (
                 slot_id, economy.aura, economy.per_second, time.time(), created_at,
                 json.dumps(list(generators.owned)), json.dumps(list(phonks.owned)),
                 json.dumps(list(ego_poses.owned)), json.dumps(list(mewing.levels)),
-                npc_mode.tier,
+                npc_mode.tier, ohio_buff, ohio_cooldown,
             ),
         )
         conn.commit()

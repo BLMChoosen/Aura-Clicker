@@ -14,6 +14,8 @@ _PREFERRED = (
 
 
 def load_font(size):
+    if not pygame.font.get_init():
+        pygame.font.init()
     if size not in _font_cache:
         path = None
         for name in _PREFERRED:

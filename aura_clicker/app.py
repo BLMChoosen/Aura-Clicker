@@ -13,7 +13,16 @@ import pygame
 from aura_clicker.config import settings as cfg
 from aura_clicker.effects import AuraGlow, GainEmitter
 from aura_clicker.entities import SixSevenButton
-from aura_clicker.systems import Economy, EgoPoses, Generators, Mewing, NpcMode, Phonks, db
+from aura_clicker.systems import (
+    Economy,
+    EgoPoses,
+    Generators,
+    Mewing,
+    NpcMode,
+    OhioEvent,
+    Phonks,
+    db,
+)
 from aura_clicker.systems.ego_poses import EGO_POSE_DEFS
 from aura_clicker.systems.generators import GENERATOR_DEFS
 from aura_clicker.systems.npc_mode import NPC_TIER_DEFS
@@ -52,6 +61,7 @@ class Game:
         self.active_slot = None
         self._slots_cache = {}
         self._welcome_back = None    # {"credited": int, "elapsed": float} or None
+        self._current_phonk_file = None
 
         self.music_volume = db.get_setting_float(
             self.db_path, "music_volume", cfg.DEFAULT_MUSIC_VOLUME)
@@ -94,6 +104,10 @@ class Game:
         self.ego_poses = EgoPoses()
         self.mewing = Mewing()
         self.npc_mode = NpcMode()
+        self.ohio_event = OhioEvent()
+        self.ohio_event.on_buff_start = self._on_ohio_buff_start
+        self.ohio_event.on_buff_end = self._on_ohio_buff_end
+        self.ohio_event.on_click_callback = self._on_ohio_click
         self.shop.active_tab = 0
 
     @property
@@ -136,6 +150,16 @@ class Game:
         self.mewing.levels = _fit(data["mewing_levels"], len(GENERATOR_DEFS), 0)
         self.npc_mode.tier = max(0, min(data["npc_mode_tier"], len(NPC_TIER_DEFS)))
 
+        buff_rem = data.get("ohio_buff_remaining", 0.0)
+        cd_rem = data.get("ohio_cooldown_remaining", 0.0)
+        if buff_rem > 0:
+            self.ohio_event.state = OhioEvent.STATE_BUFF_ACTIVE
+            self.ohio_event.buff_timer = buff_rem
+            self._on_ohio_buff_start()
+        else:
+            self.ohio_event.state = OhioEvent.STATE_COOLDOWN
+            self.ohio_event.cooldown_timer = cd_rem if cd_rem > 0 else cfg.OHIO_COOLDOWN_MIN
+
         self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses)
 
         credited, elapsed = db.apply_offline_earnings(data, self.economy, self.npc_mode)
@@ -153,7 +177,7 @@ class Game:
         if self.active_slot is None:
             return
         db.save_slot(self.db_path, self.active_slot, self.economy, self.generators,
-                      self.phonks, self.ego_poses, self.mewing, self.npc_mode)
+                      self.phonks, self.ego_poses, self.mewing, self.npc_mode, self.ohio_event)
 
     def _persist_settings(self):
         db.set_setting(self.db_path, "music_volume", self.music_volume)
@@ -166,16 +190,33 @@ class Game:
     def set_sfx_volume(self, value):
         self.sfx_volume = value
 
-    def _play_phonk(self, filename):
-        """Start `filename` (under assets/sounds/Musics/) looping forever.
-        Silently no-ops if audio isn't available or the file can't be
-        decoded -- missing music should never crash the game."""
+    def _on_ohio_click(self):
+        self.hud.bump()
+
+    def _on_ohio_buff_start(self):
+        self._play_music(cfg.OHIO_MUSIC_FILE)
+
+    def _on_ohio_buff_end(self):
+        if self._current_phonk_file:
+            self._play_music(self._current_phonk_file)
+        else:
+            pygame.mixer.music.stop()
+
+    def _play_music(self, filename):
         try:
             pygame.mixer.music.load(asset_path("sounds", "Musics", filename))
             pygame.mixer.music.set_volume(self.music_volume)
             pygame.mixer.music.play(loops=-1)
         except pygame.error:
             pass
+
+    def _play_phonk(self, filename):
+        """Start `filename` (under assets/sounds/Musics/) looping forever.
+        Silently no-ops if audio isn't available or the file can't be
+        decoded -- missing music should never crash the game."""
+        self._current_phonk_file = filename
+        if not self.ohio_event.is_buff_active:
+            self._play_music(filename)
 
     # -- main loop ------------------------------------------------------
     def run(self):
@@ -196,6 +237,8 @@ class Game:
                     self._handle_escape()
                 elif event.key == pygame.K_SPACE and self.state == "playing":
                     self.do_click()
+                elif event.key in (pygame.K_o, pygame.K_a) and self.state == "playing":
+                    self.ohio_event.spawn()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self._handle_click(event.pos)
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
@@ -261,6 +304,8 @@ class Game:
             if self.welcome_back_menu.hit_test(pos) == "collect":
                 self._collect_welcome_back()
         elif self.state == "playing":
+            if self.ohio_event.contains(pos) and self.ohio_event.on_click(pos):
+                return
             if self.button.contains(pos):
                 self.do_click()
             else:
@@ -282,7 +327,7 @@ class Game:
         self.running = False
 
     def do_click(self):
-        gain = self.economy.click()
+        gain = self.economy.click(multiplier=self.ohio_event.click_multiplier)
         self.button.click()
         self.hud.bump()
         # Fast clicks accumulate into one "+N" pop-up (see GainEmitter); the bob
@@ -314,6 +359,7 @@ class Game:
         if self.state != "playing":
             return
 
+        self.ohio_event.update(dt)
         self.economy.update(dt)
         self.button.update(dt, pygame.mouse.get_pos())
         self.glow.update(dt)
@@ -344,8 +390,10 @@ class Game:
             s.blit(self.background, (0, 0))
             self.glow.draw(s, self.button.energy)
             self.button.draw(s)
+            self.ohio_event.draw(s)
             self.gains.draw(s)
-            self.hud.draw(s, self.economy.aura, self.economy.per_second)
+            self.hud.draw(s, self.economy.aura, self.economy.per_second,
+                           ohio_buff_remaining=self.ohio_event.buff_remaining)
             self.collection.draw(s, self.generators)
             self.shop.draw(s, self.generators, self.economy,
                             self.phonks, self.ego_poses, self.mewing, self.npc_mode)

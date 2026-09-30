@@ -12,8 +12,10 @@ from aura_clicker.utils.easing import clamp, lerp, smoothstep
 from aura_clicker.utils.fonts import clear_font_cache, load_font
 from aura_clicker.utils.render import (
     draw_alpha,
+    draw_outlined_text,
     make_radial_glow,
     make_vertical_gradient,
+    render_outlined_text,
 )
 
 __all__ = [
@@ -22,9 +24,11 @@ __all__ = [
     "clamp",
     "clear_font_cache",
     "draw_alpha",
+    "draw_outlined_text",
     "lerp",
     "load_font",
     "make_radial_glow",
     "make_vertical_gradient",
+    "render_outlined_text",
     "smoothstep",
 ]

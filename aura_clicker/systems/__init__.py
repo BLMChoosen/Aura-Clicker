@@ -23,6 +23,7 @@ from aura_clicker.systems.ego_poses import EGO_POSE_DEFS, EgoPoseDef, EgoPoses
 from aura_clicker.systems.generators import GENERATOR_DEFS, GeneratorDef, Generators
 from aura_clicker.systems.mewing import MEWING_MAX_LEVEL, Mewing
 from aura_clicker.systems.npc_mode import NPC_TIER_DEFS, NpcMode, NpcTierDef
+from aura_clicker.systems.ohio_event import OhioEvent
 from aura_clicker.systems.phonks import PHONK_DEFS, PhonkDef, Phonks
 
 __all__ = [
@@ -39,6 +40,7 @@ __all__ = [
     "Mewing",
     "NpcMode",
     "NpcTierDef",
+    "OhioEvent",
     "PhonkDef",
     "Phonks",
     "db",

@@ -104,6 +104,15 @@ AURA_POP_SCALE = 0.16         # how much the counter swells on a gain
 # --- gameplay ------------------------------------------------------
 AURA_PER_CLICK = 1
 
+# --- Ohio special event ("in Ohio" / Abacatudo) ----------------------
+OHIO_BUFF_DURATION = 120.0       # 2 minutes of double clicks
+OHIO_CLICK_MULTIPLIER = 2.0      # 2x click yield
+OHIO_COOLDOWN_MIN = 180.0        # 3 minutes min cooldown
+OHIO_COOLDOWN_MAX = 300.0        # 5 minutes max cooldown
+OHIO_SPAWN_LIFETIME = 25.0       # seconds Abacatudo stays on screen before despawning
+OHIO_ABACATUDO_SIZE = (96, 120)  # width, height
+OHIO_MUSIC_FILE = "down_in_ohio.mp3"
+
 # --- collection panel (brainrot sprite strips) --------------------------
 COLLECTION_PANEL_X = SCENE_WIDTH
 COLLECTION_PANEL_BG = PANEL_BG_DARK

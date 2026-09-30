@@ -12,9 +12,9 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import pygame  # noqa: E402
+import pygame
 
-from aura_clicker.app import Game  # noqa: E402
+from aura_clicker.app import Game
 
 STEP = 1 / 60
 
