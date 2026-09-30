@@ -14,6 +14,7 @@ from aura_clicker.utils.render import (
     draw_alpha,
     draw_outlined_text,
     make_radial_glow,
+    make_rgb_gradient,
     make_vertical_gradient,
     render_outlined_text,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "lerp",
     "load_font",
     "make_radial_glow",
+    "make_rgb_gradient",
     "make_vertical_gradient",
     "render_outlined_text",
     "smoothstep",

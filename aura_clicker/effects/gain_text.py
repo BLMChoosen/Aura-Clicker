@@ -12,12 +12,13 @@ class GainText:
     """A "+1 aura" that drifts up from the click point and fades out."""
 
     def __init__(self, pos, amount, font):
-        self.pos = pygame.Vector2(pos[0] + random.uniform(-26, 26),
-                                  pos[1] + random.uniform(-20, 2))
+        self._img = font.render(f"+{amount:,}", True, cfg.GAIN_TEXT_COLOR).convert_alpha()
+        w, h = self._img.get_size()
+        self.pos = pygame.Vector2(pos[0] - w / 2 + random.uniform(-16, 16),
+                                  pos[1] - h - 5 + random.uniform(-6, 4))
         self.vel = pygame.Vector2(random.uniform(-cfg.GAIN_TEXT_DRIFT, cfg.GAIN_TEXT_DRIFT),
                                   -cfg.GAIN_TEXT_RISE)
         self.age = 0.0
-        self._img = font.render(f"+{amount:,}", True, cfg.GAIN_TEXT_COLOR).convert_alpha()
 
     def update(self, dt):
         self.age += dt

@@ -277,10 +277,43 @@ def test_slots_and_menu_state():
     pygame.quit()
 
 
+def test_gain_emitter_mouse_position():
+    pygame.init()
+    pygame.display.set_mode(cfg.WINDOW_SIZE)
+    clear_font_cache()
+    from aura_clicker.effects.gain_emitter import GainEmitter
+    anchor = (100, 200)
+    emitter = GainEmitter(anchor=anchor)
+
+    # 1. Custom pos: pop-up spawns near the specified position
+    emitter.add(10, pos=(400, 300))
+    emitter.update(0.0)
+    assert len(emitter.items) == 1
+    popup = emitter.items[0]
+    assert abs(popup.pos.x - 400) < 60
+    assert abs(popup.pos.y - 300) < 60
+
+    # Let item expire
+    for _ in range(60):
+        emitter.update(0.05)
+    assert len(emitter.items) == 0
+
+    # 2. Default fallback: pop-up spawns near anchor if pos is None
+    emitter.add(10, pos=None)
+    emitter.update(0.0)
+    assert len(emitter.items) == 1
+    popup2 = emitter.items[0]
+    assert abs(popup2.pos.x - anchor[0]) < 60
+    assert abs(popup2.pos.y - anchor[1]) < 60
+
+    pygame.quit()
+
+
 if __name__ == "__main__":
     test_core_invariants()
     test_generator_shop()
     test_shop_tabs()
     test_save_load()
     test_slots_and_menu_state()
+    test_gain_emitter_mouse_position()
     print("smoke test OK")

@@ -15,17 +15,22 @@ class GainEmitter:
         self._font = font or load_font(cfg.GAIN_TEXT_FONT_SIZE)
         self._items = []
         self._pending = 0
+        self._pending_pos = None
         self._timer = 0.0
 
-    def add(self, amount):
+    def add(self, amount, pos=None):
         """Queue ``amount`` of aura to show. It may merge with a pending pop-up."""
         self._pending += amount
+        if pos is not None:
+            self._pending_pos = pos
 
     def update(self, dt):
         self._timer = max(0.0, self._timer - dt)
         if self._pending and self._timer == 0.0:
-            self._items.append(GainText(self.anchor, self._pending, self._font))
+            spawn_pos = self._pending_pos if self._pending_pos is not None else self.anchor
+            self._items.append(GainText(spawn_pos, self._pending, self._font))
             self._pending = 0
+            self._pending_pos = None
             self._timer = cfg.GAIN_TEXT_INTERVAL
 
         for g in self._items:

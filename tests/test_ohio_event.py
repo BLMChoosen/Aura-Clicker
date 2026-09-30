@@ -82,6 +82,10 @@ def test_ohio_event_click_and_buff_multiplication():
     assert hit is True
     assert event.state == OhioEvent.STATE_BUFF_ACTIVE
     assert event.is_buff_active is True
+    # Abacatudo must remain on screen during the entire buff!
+    assert event.is_spawned is True
+    assert event.abacatudo is not None
+    assert event.abacatudo.is_persistent is True
     assert event.click_multiplier == 2.0
     assert abs(event.buff_remaining - cfg.OHIO_BUFF_DURATION) < 1e-3
     assert len(start_called) == 1
@@ -97,18 +101,33 @@ def test_ohio_event_click_and_buff_multiplication():
     buff_gain = economy.click(multiplier=event.click_multiplier)
     assert buff_gain == cfg.AURA_PER_CLICK * 2
 
-    # Advance 119 seconds (buff still active)
+    # Advance 119 seconds (well past normal 25s lifetime; Abacatudo must still be on screen!)
     event.update(119.0)
     assert event.is_buff_active is True
+    assert event.is_spawned is True
+    assert event.abacatudo is not None
+    assert not event.abacatudo.is_expired
     assert 0.5 < event.buff_remaining < 1.5
 
-    # Advance past 120s (buff expires)
+    # Advance past 120s (buff expires -> Abacatudo despawns and cooldown starts)
     event.update(2.0)
     assert event.state == OhioEvent.STATE_COOLDOWN
     assert not event.is_buff_active
+    assert not event.is_spawned
+    assert event.abacatudo is None
     assert event.click_multiplier == 1.0
     assert len(end_called) == 1
     assert event.cooldown_remaining > 0.0
+
+
+def test_rgb_gradient_background():
+    from aura_clicker.utils import make_rgb_gradient
+    bg1 = make_rgb_gradient((100, 100), anim_time=0.0)
+    bg2 = make_rgb_gradient((100, 100), anim_time=1.5)
+    assert bg1.get_size() == (100, 100)
+    assert bg2.get_size() == (100, 100)
+    # Colors must vary with anim_time
+    assert bg1.get_at((50, 50)) != bg2.get_at((50, 50))
 
 
 def test_hud_draw_with_buff():

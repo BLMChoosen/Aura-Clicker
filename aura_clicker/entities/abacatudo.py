@@ -30,6 +30,7 @@ class Abacatudo:
         else:
             self.velocity = pygame.Vector2(velocity)
 
+        self.is_persistent = False
         self.size = cfg.OHIO_ABACATUDO_SIZE
         self.radius = max(self.size) * 0.48
         self.lifetime = cfg.OHIO_SPAWN_LIFETIME
@@ -55,11 +56,14 @@ class Abacatudo:
 
     @property
     def is_expired(self):
+        if self.is_persistent:
+            return False
         return self.lifetime <= 0.0
 
     def update(self, dt, bounds_rect=None):
         self.anim_time += dt
-        self.lifetime = max(0.0, self.lifetime - dt)
+        if not self.is_persistent:
+            self.lifetime = max(0.0, self.lifetime - dt)
 
         # Move
         self.pos += self.velocity * dt
@@ -91,13 +95,15 @@ class Abacatudo:
 
         cx, cy = self.pos.x, self.pos.y
         # Vertical sine bob
-        bob_y = math.sin(self.anim_time * 3.5) * 8.0
+        bob_speed = 5.0 if self.is_persistent else 3.5
+        bob_y = math.sin(self.anim_time * bob_speed) * 8.0
         draw_y = cy + bob_y
 
         # Pulsating aura halo
-        pulse = 0.5 + 0.5 * math.sin(self.anim_time * 6.0)
-        halo_radius = int(self.radius * (1.15 + 0.2 * pulse))
-        halo_alpha = int(45 + 50 * pulse)
+        pulse_speed = 9.0 if self.is_persistent else 6.0
+        pulse = 0.5 + 0.5 * math.sin(self.anim_time * pulse_speed)
+        halo_radius = int(self.radius * (1.25 + 0.25 * pulse if self.is_persistent else 1.15 + 0.2 * pulse))
+        halo_alpha = int(60 + 65 * pulse if self.is_persistent else 45 + 50 * pulse)
 
         halo_surf = pygame.Surface((halo_radius * 2, halo_radius * 2), pygame.SRCALPHA)
         pygame.draw.circle(
@@ -117,7 +123,8 @@ class Abacatudo:
         # Draw sprite or procedural fallback
         if self._sprite is not None:
             # Slight tilt while moving
-            tilt = math.sin(self.anim_time * 2.5) * 6.0
+            tilt_speed = 4.0 if self.is_persistent else 2.5
+            tilt = math.sin(self.anim_time * tilt_speed) * 7.0
             tilted = pygame.transform.rotozoom(self._sprite, tilt, 1.0)
             rect = tilted.get_rect(center=(int(cx), int(draw_y)))
             surface.blit(tilted, rect)
@@ -126,11 +133,13 @@ class Abacatudo:
 
         # Label above
         label_y = draw_y - self.radius - 14
+        label_text = "CHAD IN OHIO!" if self.is_persistent else "ABACATUDO!"
+        label_color = cfg.ACCENT_ORANGE if self.is_persistent else cfg.ACCENT_YELLOW
         draw_outlined_text(
             surface,
-            "ABACATUDO!",
+            label_text,
             self.font,
-            cfg.ACCENT_YELLOW,
+            label_color,
             midbottom=(int(cx), int(label_y)),
         )
 

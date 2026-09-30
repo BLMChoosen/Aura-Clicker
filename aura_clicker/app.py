@@ -37,7 +37,7 @@ from aura_clicker.ui import (
     SlotsMenu,
     WelcomeBackMenu,
 )
-from aura_clicker.utils import asset_path, make_vertical_gradient
+from aura_clicker.utils import asset_path, make_rgb_gradient, make_vertical_gradient
 
 
 def _fit(values, size, fill):
@@ -62,6 +62,7 @@ class Game:
         self._slots_cache = {}
         self._welcome_back = None    # {"credited": int, "elapsed": float} or None
         self._current_phonk_file = None
+        self._rgb_time = 0.0
 
         self.music_volume = db.get_setting_float(
             self.db_path, "music_volume", cfg.DEFAULT_MUSIC_VOLUME)
@@ -153,8 +154,11 @@ class Game:
         buff_rem = data.get("ohio_buff_remaining", 0.0)
         cd_rem = data.get("ohio_cooldown_remaining", 0.0)
         if buff_rem > 0:
+            self.ohio_event.spawn()
             self.ohio_event.state = OhioEvent.STATE_BUFF_ACTIVE
             self.ohio_event.buff_timer = buff_rem
+            if self.ohio_event.abacatudo is not None:
+                self.ohio_event.abacatudo.is_persistent = True
             self._on_ohio_buff_start()
         else:
             self.ohio_event.state = OhioEvent.STATE_COOLDOWN
@@ -305,9 +309,11 @@ class Game:
                 self._collect_welcome_back()
         elif self.state == "playing":
             if self.ohio_event.contains(pos) and self.ohio_event.on_click(pos):
+                if self.ohio_event.is_buff_active:
+                    self.do_click(pos)
                 return
             if self.button.contains(pos):
-                self.do_click()
+                self.do_click(pos)
             else:
                 tab = self.shop.tab_at(pos)
                 if tab is not None:
@@ -326,13 +332,17 @@ class Game:
             self._save()
         self.running = False
 
-    def do_click(self):
+    def do_click(self, pos=None):
+        if pos is None and pygame.mouse.get_focused():
+            m_pos = pygame.mouse.get_pos()
+            if 0 <= m_pos[0] < cfg.SCENE_WIDTH and 0 <= m_pos[1] < cfg.WINDOW_SIZE[1]:
+                pos = m_pos
         gain = self.economy.click(multiplier=self.ohio_event.click_multiplier)
         self.button.click()
         self.hud.bump()
         # Fast clicks accumulate into one "+N" pop-up (see GainEmitter); the bob
         # and the counter swell give the per-click kick.
-        self.gains.add(gain)
+        self.gains.add(gain, pos=pos)
 
     def buy_active_tab(self, index):
         """Attempt to buy row `index` of the shop's currently active tab."""
@@ -359,6 +369,8 @@ class Game:
         if self.state != "playing":
             return
 
+        if self.ohio_event.is_buff_active:
+            self._rgb_time += dt
         self.ohio_event.update(dt)
         self.economy.update(dt)
         self.button.update(dt, pygame.mouse.get_pos())
@@ -387,7 +399,10 @@ class Game:
             self.welcome_back_menu.draw(s, self._welcome_back["credited"],
                                          self._welcome_back["elapsed"])
         elif self.state == "playing":
-            s.blit(self.background, (0, 0))
+            if self.ohio_event.is_buff_active:
+                s.blit(make_rgb_gradient(cfg.WINDOW_SIZE, self._rgb_time), (0, 0))
+            else:
+                s.blit(self.background, (0, 0))
             self.glow.draw(s, self.button.energy)
             self.button.draw(s)
             self.ohio_event.draw(s)

@@ -1,4 +1,5 @@
-"""Surface builders (gradient, glow) and alpha-correct blitting."""
+import colorsys
+
 import pygame
 
 from aura_clicker.config import settings as cfg
@@ -36,6 +37,16 @@ def make_vertical_gradient(size, top, bottom):
                    round(lerp(top[2], bottom[2], t))),
                   (0, y, w, 1))
     return surf
+
+
+def make_rgb_gradient(size, anim_time, speed=0.35):
+    """A vibrant animated RGB rainbow gradient surface."""
+    surf = pygame.Surface((2, 2))
+    h0 = (anim_time * speed) % 1.0
+    for x, y, h_off in ((0, 0, 0.0), (1, 0, 0.18), (0, 1, 0.35), (1, 1, 0.52)):
+        r, g, b = colorsys.hsv_to_rgb((h0 + h_off) % 1.0, 0.72, 0.95)
+        surf.set_at((x, y), (int(r * 255), int(g * 255), int(b * 255)))
+    return pygame.transform.smoothscale(surf, size)
 
 
 def make_radial_glow(radius, color, steps=64, falloff=2.6):

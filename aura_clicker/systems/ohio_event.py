@@ -31,7 +31,7 @@ class OhioEvent:
 
     @property
     def is_spawned(self):
-        return self.state == self.STATE_SPAWNED and self.abacatudo is not None
+        return self.state in (self.STATE_SPAWNED, self.STATE_BUFF_ACTIVE) and self.abacatudo is not None
 
     @property
     def is_buff_active(self):
@@ -55,8 +55,10 @@ class OhioEvent:
         self.state = self.STATE_SPAWNED
 
     def trigger_buff(self):
-        """Activate the 2-minute double clicks buff."""
-        self.abacatudo = None
+        """Activate the 2-minute double clicks buff. Abacatudo stays on screen."""
+        if self.abacatudo is None:
+            self.abacatudo = Abacatudo()
+        self.abacatudo.is_persistent = True
         self.state = self.STATE_BUFF_ACTIVE
         self.buff_timer = cfg.OHIO_BUFF_DURATION
         if callable(self.on_buff_start):
@@ -71,7 +73,8 @@ class OhioEvent:
     def on_click(self, point):
         """Handle click: if hits Abacatudo, triggers the buff and returns True."""
         if self.contains(point):
-            self.trigger_buff()
+            if self.state == self.STATE_SPAWNED:
+                self.trigger_buff()
             if callable(self.on_click_callback):
                 self.on_click_callback()
             return True
@@ -101,6 +104,8 @@ class OhioEvent:
                 self._start_cooldown()
 
         elif self.state == self.STATE_BUFF_ACTIVE:
+            if self.abacatudo is not None:
+                self.abacatudo.update(dt, bounds_rect)
             self.buff_timer -= dt
             if self.buff_timer <= 0.0:
                 if callable(self.on_buff_end):
@@ -128,5 +133,11 @@ class OhioEvent:
         self.buff_timer = float(data.get("buff_timer", 0.0))
         if self.state == self.STATE_SPAWNED:
             self.spawn()
-        elif self.state == self.STATE_BUFF_ACTIVE and self.buff_timer <= 0.0:
-            self._start_cooldown()
+        elif self.state == self.STATE_BUFF_ACTIVE:
+            if self.buff_timer <= 0.0:
+                self._start_cooldown()
+            else:
+                self.spawn()
+                self.state = self.STATE_BUFF_ACTIVE
+                if self.abacatudo is not None:
+                    self.abacatudo.is_persistent = True

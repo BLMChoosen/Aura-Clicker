@@ -5,7 +5,7 @@ cookie you click the **six seven** button and farm **aura**.
 
 ```
 pip install -r requirements.txt
-python main.py
+  python main.py
 ```
 
 Start on the main menu: **PLAY** opens the 4 save-slot picker (continue an
