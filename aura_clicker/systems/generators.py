@@ -1,4 +1,4 @@
-"""The 10 passive generators ("Brainrots Italianos") and their purchase logic.
+"""The passive Brainrot generators and their purchase logic.
 
 Each generator is a tiered, always-on aura source. Cost grows exponentially per
 unit owned (classic idle-game curve), so early tiers are cheap/weak and late
@@ -33,6 +33,16 @@ GENERATOR_DEFS = (
     GeneratorDef("bombombini_gusini", "Bombombini Gusini", 700_000, 1.16, 7_500),
     GeneratorDef("bobrito_bandito", "Bobrito Bandito", 3_200_000, 1.17, 37_000),
     GeneratorDef("brr_brr_patapim", "Brr Brr Patapim", 15_000_000, 1.17, 180_000),
+    GeneratorDef("fragolina_rotellina", "Fragolina Rotellina", 60_000_000, 1.18, 720_000),
+    GeneratorDef("polpino_mokaccino", "Polpino Mokaccino", 240_000_000, 1.18, 2_800_000),
+    GeneratorDef("iguanino_pizzarino", "Iguanino Pizzarino", 960_000_000, 1.19, 11_000_000),
+    GeneratorDef("medusella_ombrella", "Medusella Ombrella", 3_800_000_000, 1.19, 42_000_000),
+    GeneratorDef("furettino_saturnino", "Furettino Saturnino", 15_000_000_000, 1.20, 160_000_000),
+    GeneratorDef("balenina_tubettina", "Balenina Tubettina", 60_000_000_000, 1.20, 610_000_000),
+    GeneratorDef("gufetto_gelatino", "Gufetto Gelatino", 240_000_000_000, 1.21, 2_300_000_000),
+    GeneratorDef("granchietto_cassetto", "Granchietto Cassetto", 960_000_000_000, 1.21, 8_700_000_000),
+    GeneratorDef("alpacina_fiorentina", "Alpacina Fiorentina", 3_800_000_000_000, 1.22, 33_000_000_000),
+    GeneratorDef("caprino_prismatico", "Caprino Prismatico", 15_000_000_000_000, 1.22, 125_000_000_000),
 )
 
 
@@ -45,16 +55,10 @@ class Generators:
     def cost(self, index):
         d = GENERATOR_DEFS[index]
         try:
-            growth = d.cost_growth ** self.owned[index]
+            price = d.base_cost * d.cost_growth ** self.owned[index]
         except OverflowError:
-            growth = math.inf
-        if not math.isfinite(growth):
-            # `owned` is astronomically high (or a corrupt/hand-edited save) --
-            # float exponentiation silently overflows to inf here, and
-            # math.ceil(inf) would raise OverflowError. Fall back to a huge
-            # but finite int cost instead of crashing.
-            return 10 ** 18
-        return math.ceil(d.base_cost * growth)
+            return math.inf
+        return math.ceil(price) if math.isfinite(price) else math.inf
 
     def can_afford(self, index, economy):
         return economy.aura >= self.cost(index)
