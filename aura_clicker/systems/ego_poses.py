@@ -22,6 +22,10 @@ EGO_POSE_DEFS = (
     EgoPoseDef("main_character_walk", "Main Character Walk", 45_000, 3),
     EgoPoseDef("shoulder_pop_freeze", "Shoulder Pop Freeze", 220_000, 4),
     EgoPoseDef("aura_lock_in", "Aura Lock-In", 1_100_000, 6),
+    EgoPoseDef("rizz_heart", "Rizz Heart", 5_500_000, 7),
+    EgoPoseDef("over_the_shoulder", "Over the Shoulder", 27_000_000, 8),
+    EgoPoseDef("thunder_stance", "Thunder Stance", 130_000_000, 9),
+    EgoPoseDef("rainbow_coronation", "Rainbow Coronation", 650_000_000, 10),
 )
 
 
@@ -30,6 +34,11 @@ class EgoPoses:
 
     def __init__(self):
         self.owned = [False] * len(EGO_POSE_DEFS)
+        self.equipped = None
+
+    @property
+    def equipped_id(self):
+        return None if self.equipped is None else EGO_POSE_DEFS[self.equipped].id
 
     def cost(self, index):
         return EGO_POSE_DEFS[index].cost
