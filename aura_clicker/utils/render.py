@@ -39,14 +39,16 @@ def make_vertical_gradient(size, top, bottom):
     return surf
 
 
-def make_rgb_gradient(size, anim_time, speed=0.35):
+def make_rgb_gradient(size, anim_time, speed=0.35, dest=None):
     """A vibrant animated RGB rainbow gradient surface."""
-    surf = pygame.Surface((2, 2))
+    surf = pygame.Surface((2, 2), depth=32)
     h0 = (anim_time * speed) % 1.0
     for x, y, h_off in ((0, 0, 0.0), (1, 0, 0.18), (0, 1, 0.35), (1, 1, 0.52)):
         r, g, b = colorsys.hsv_to_rgb((h0 + h_off) % 1.0, 0.72, 0.95)
         surf.set_at((x, y), (int(r * 255), int(g * 255), int(b * 255)))
-    return pygame.transform.smoothscale(surf, size)
+    if dest is None:
+        return pygame.transform.smoothscale(surf, size)
+    return pygame.transform.smoothscale(surf, size, dest)
 
 
 def make_radial_glow(radius, color, steps=64, falloff=2.6):

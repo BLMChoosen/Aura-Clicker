@@ -61,3 +61,11 @@ def draw_outlined_text(surface, text, font, fg, outline_color=None, outline_widt
         raise ValueError("draw_outlined_text needs exactly one anchor kwarg")
     combined = render_outlined_text(text, font, fg, outline_color, outline_width)
     surface.blit(combined, combined.get_rect(**anchor))
+def format_count(value):
+    """Compact large economy figures for narrow panels."""
+    if value < 10_000:
+        return f"{value:,}"
+    for scale, suffix in ((10**12, "T"), (10**9, "B"), (10**6, "M"), (10**3, "K")):
+        if scale <= value < scale * 1000:
+            return f"{value / scale:.3g}{suffix}"
+    return f"{value:.2e}" if value < 10**308 else "∞"
