@@ -1,8 +1,8 @@
-"""The shop panel: 5 clickable tabs (Brainrot / Phonks / Ego Poses / Mewing /
-NPC Mode) sharing one generic row layout. Each tab's data is turned into a
+"""The shop panel: 6 clickable tabs (Brainrot / Phonks / Ego Poses / Mewing /
+NPC Mode / Prestígio) sharing one generic row layout. Each tab's data is turned into a
 list of ``ShopRow`` view-models by a small per-tab adapter function below, so
 ``Shop.draw``/``index_at`` stay tab-agnostic instead of duplicating the
-row-drawing/hit-testing code five times.
+row-drawing/hit-testing code six times.
 """
 from dataclasses import dataclass
 
@@ -19,8 +19,8 @@ from aura_clicker.utils import draw_alpha, load_font
 
 # short labels for the cramped tab bar; TAB_TITLES are the full names shown
 # as the panel's title once a tab is active (plenty of room there).
-TAB_LABELS = ("BRAIN", "PHONK", "EGO", "MEW", "NPC")
-TAB_TITLES = ("BRAINROT", "PHONKS", "EGO POSES", "MEWING", "NPC MODE")
+TAB_LABELS = ("BRAIN", "PHONK", "EGO", "MEW", "NPC", "PRES")
+TAB_TITLES = ("BRAINROT", "PHONKS", "EGO POSES", "MEWING", "NPC MODE", "PRESTÍGIO")
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class ShopRow:
 def _row_count(tab):
     return (
         len(GENERATOR_DEFS), len(PHONK_DEFS), len(EGO_POSE_DEFS),
-        len(GENERATOR_DEFS), 1,
+        len(GENERATOR_DEFS), 1, 4,
     )[tab]
 
 
@@ -51,7 +51,7 @@ def _rows_brainrot(generators, economy, *_):
     return rows
 
 
-def _rows_phonks(generators, economy, phonks, ego_poses, mewing, npc_mode):
+def _rows_phonks(generators, economy, phonks, ego_poses, mewing, npc_mode, *args, **kwargs):
     rows = []
     for i, d in enumerate(PHONK_DEFS):
         if phonks.owned[i]:
@@ -65,7 +65,7 @@ def _rows_phonks(generators, economy, phonks, ego_poses, mewing, npc_mode):
     return rows
 
 
-def _rows_ego_poses(generators, economy, phonks, ego_poses, mewing, npc_mode):
+def _rows_ego_poses(generators, economy, phonks, ego_poses, mewing, npc_mode, *args, **kwargs):
     rows = []
     for i, d in enumerate(EGO_POSE_DEFS):
         if ego_poses.owned[i]:
@@ -79,7 +79,7 @@ def _rows_ego_poses(generators, economy, phonks, ego_poses, mewing, npc_mode):
     return rows
 
 
-def _rows_mewing(generators, economy, phonks, ego_poses, mewing, npc_mode):
+def _rows_mewing(generators, economy, phonks, ego_poses, mewing, npc_mode, *args, **kwargs):
     rows = []
     for i, d in enumerate(GENERATOR_DEFS):
         level = mewing.levels[i]
@@ -95,7 +95,7 @@ def _rows_mewing(generators, economy, phonks, ego_poses, mewing, npc_mode):
     return rows
 
 
-def _rows_npc_mode(generators, economy, phonks, ego_poses, mewing, npc_mode):
+def _rows_npc_mode(generators, economy, phonks, ego_poses, mewing, npc_mode, *args, **kwargs):
     tier = npc_mode.tier
     total = len(NPC_TIER_DEFS)
     label = f"NPC Mode  Tier {tier}/{total}"
@@ -110,7 +110,76 @@ def _rows_npc_mode(generators, economy, phonks, ego_poses, mewing, npc_mode):
     )]
 
 
-_ROW_BUILDERS = (_rows_brainrot, _rows_phonks, _rows_ego_poses, _rows_mewing, _rows_npc_mode)
+def _rows_prestige(generators, economy, phonks, ego_poses, mewing, npc_mode, prestige=None, stats=None, *args, **kwargs):
+    if prestige is None:
+        return [
+            ShopRow("Prestígio", "Indisponível", False),
+            ShopRow("", "", False),
+            ShopRow("", "", False),
+            ShopRow("", "", False),
+        ]
+
+    lifetime = stats.total_aura_earned if stats else (
+        economy.stats.total_aura_earned if getattr(economy, "stats", None) else economy.aura
+    )
+
+    rows = [
+        ShopRow(
+            f"Tier Atual: {prestige.tier} ({prestige.current_tier_def.name})",
+            f"Bônus: {prestige.multiplier:g}x Produção",
+            True, True,
+        ),
+        ShopRow(
+            "Aura Vitalícia Total",
+            f"{lifetime:,} aura acumulada",
+            True, True,
+        ),
+    ]
+
+    if not prestige.is_max_tier:
+        next_d = prestige.next_tier_def
+        eligible = prestige.can_prestige(lifetime)
+        rows.append(ShopRow(
+            f"Meta: Tier {next_d.tier} ({next_d.name})",
+            f"Requer {next_d.req_aura:,} ({next_d.multiplier:g}x mult)",
+            eligible, eligible,
+        ))
+        if eligible:
+            rows.append(ShopRow(
+                f"⚡ ASCENDER AO TIER {next_d.tier}!",
+                f"Soft Reset (+{next_d.multiplier:g}x Bônus)",
+                True, False,
+            ))
+        else:
+            diff = next_d.req_aura - lifetime
+            rows.append(ShopRow(
+                "⚡ ASCENDER (BLOQUEADO)",
+                f"Faltam {max(0, diff):,} aura acumulada",
+                False, False,
+            ))
+    else:
+        rows.append(ShopRow(
+            "👑 G.O.A.T. CONQUISTADO!",
+            "Bônus Máximo 67x · Modo Rainbow Ativo",
+            True, True,
+        ))
+        rows.append(ShopRow(
+            "Lenda do 6-7",
+            "Você atingiu o ápice absoluto da aura!",
+            True, True,
+        ))
+
+    return rows
+
+
+_ROW_BUILDERS = (
+    _rows_brainrot,
+    _rows_phonks,
+    _rows_ego_poses,
+    _rows_mewing,
+    _rows_npc_mode,
+    _rows_prestige,
+)
 
 
 class Shop:
@@ -177,7 +246,7 @@ class Shop:
                 self._flash[key] = max(0.0, v - dt / cfg.SHOP_FLASH_DECAY_TIME)
 
     # -- draw -------------------------------------------------------------
-    def draw(self, surface, generators, economy, phonks, ego_poses, mewing, npc_mode):
+    def draw(self, surface, generators, economy, phonks, ego_poses, mewing, npc_mode, prestige=None, stats=None):
         panel = pygame.Rect(cfg.SHOP_PANEL_X, 0, cfg.SHOP_PANEL_WIDTH, cfg.WINDOW_SIZE[1])
         pygame.draw.rect(surface, cfg.SHOP_PANEL_BG, panel)
         pygame.draw.line(surface, cfg.SHOP_PANEL_BORDER,
@@ -203,7 +272,8 @@ class Shop:
         prev_clip = surface.get_clip()
         surface.set_clip(visible)
 
-        rows = _ROW_BUILDERS[self.active_tab](generators, economy, phonks, ego_poses, mewing, npc_mode)
+        builder = _ROW_BUILDERS[self.active_tab]
+        rows = builder(generators, economy, phonks, ego_poses, mewing, npc_mode, prestige, stats)
         for i, row in enumerate(rows):
             rect = self.row_rect(i)
             if rect.bottom < visible.top or rect.top > visible.bottom:

@@ -156,7 +156,9 @@ class SlotsMenu:
                     "Empty -- click to start a new save", True, (90, 90, 90))
                 surface.blit(hint, hint.get_rect(topleft=(card.x + 16, card.y + 46)))
             else:
-                aura = self.detail_font.render(f"{data['aura']:,} aura", True, (255, 255, 255))
+                p_tier = data.get("prestige_tier", 0)
+                tier_str = f" · Tier {p_tier}" if p_tier > 0 else ""
+                aura = self.detail_font.render(f"{data['aura']:,} aura{tier_str}", True, (255, 255, 255))
                 surface.blit(aura, aura.get_rect(topleft=(card.x + 16, card.y + 44)))
                 rate = self.detail_font.render(
                     f"+{data['per_second_at_save']:,.1f}/s", True, cfg.GAIN_TEXT_COLOR)

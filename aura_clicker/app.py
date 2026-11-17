@@ -14,6 +14,7 @@ from aura_clicker.config import settings as cfg
 from aura_clicker.effects import AuraGlow, GainEmitter
 from aura_clicker.entities import SixSevenButton
 from aura_clicker.systems import (
+    Achievements,
     Economy,
     EgoPoses,
     Generators,
@@ -21,6 +22,8 @@ from aura_clicker.systems import (
     NpcMode,
     OhioEvent,
     Phonks,
+    Prestige,
+    Stats,
     db,
 )
 from aura_clicker.systems.ego_poses import EGO_POSE_DEFS
@@ -37,6 +40,7 @@ from aura_clicker.ui import (
     SlotsMenu,
     WelcomeBackMenu,
 )
+from aura_clicker.ui.toast import AchievementToast
 from aura_clicker.utils import asset_path, make_rgb_gradient, make_vertical_gradient
 
 
@@ -85,6 +89,7 @@ class Game:
         self.hud = Hud()
         self.collection = Collection()
         self.shop = Shop()
+        self.toast = AchievementToast()
         self._save_timer = 0.0
 
         self._build_gameplay_systems()
@@ -99,7 +104,10 @@ class Game:
         self.glow = AuraGlow(center)
         self.gains = GainEmitter((center[0], center[1] - cfg.BUTTON_RADIUS - 10))
 
-        self.economy = Economy()
+        self.stats = Stats()
+        self.prestige = Prestige()
+        self.achievements = Achievements()
+        self.economy = Economy(stats=self.stats)
         self.generators = Generators()
         self.phonks = Phonks()
         self.ego_poses = EgoPoses()
@@ -110,6 +118,7 @@ class Game:
         self.ohio_event.on_buff_end = self._on_ohio_buff_end
         self.ohio_event.on_click_callback = self._on_ohio_click
         self.shop.active_tab = 0
+        self.button.rainbow = self.prestige.is_goat
 
     @property
     def aura(self):
@@ -125,7 +134,9 @@ class Game:
         self._welcome_back = None
         if not is_new:
             self._load_slot(slot_id)
-        self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses)
+        self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses, self.prestige)
+        self.button.rainbow = self.prestige.is_goat
+        self._check_achievements()
         self.state = "welcome_back" if self._welcome_back else "playing"
 
     def exit_to_menu(self):
@@ -151,6 +162,14 @@ class Game:
         self.mewing.levels = _fit(data["mewing_levels"], len(GENERATOR_DEFS), 0)
         self.npc_mode.tier = max(0, min(data["npc_mode_tier"], len(NPC_TIER_DEFS)))
 
+        # Lifetime stats & prestige
+        self.stats.total_clicks = data.get("total_clicks", 0)
+        self.stats.total_aura_earned = data.get("total_aura_earned", self.economy.aura)
+        self.stats.time_played_seconds = data.get("time_played_seconds", 0.0)
+        self.prestige.tier = data.get("prestige_tier", 0)
+        self.achievements = Achievements(data.get("achievements", []))
+        self.button.rainbow = self.prestige.is_goat
+
         buff_rem = data.get("ohio_buff_remaining", 0.0)
         cd_rem = data.get("ohio_cooldown_remaining", 0.0)
         if buff_rem > 0:
@@ -164,9 +183,9 @@ class Game:
             self.ohio_event.state = OhioEvent.STATE_COOLDOWN
             self.ohio_event.cooldown_timer = cd_rem if cd_rem > 0 else cfg.OHIO_COOLDOWN_MIN
 
-        self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses)
+        self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses, self.prestige)
 
-        credited, elapsed = db.apply_offline_earnings(data, self.economy, self.npc_mode)
+        credited, elapsed = db.apply_offline_earnings(data, self.economy, self.npc_mode, self.stats)
         if credited > 0:
             self.gains.add(credited)
             self._welcome_back = {"credited": credited, "elapsed": elapsed}
@@ -180,8 +199,20 @@ class Game:
     def _save(self):
         if self.active_slot is None:
             return
-        db.save_slot(self.db_path, self.active_slot, self.economy, self.generators,
-                      self.phonks, self.ego_poses, self.mewing, self.npc_mode, self.ohio_event)
+        db.save_slot(
+            self.db_path,
+            self.active_slot,
+            self.economy,
+            self.generators,
+            self.phonks,
+            self.ego_poses,
+            self.mewing,
+            self.npc_mode,
+            self.ohio_event,
+            self.stats,
+            self.prestige,
+            self.achievements,
+        )
 
     def _persist_settings(self):
         db.set_setting(self.db_path, "music_volume", self.music_volume)
@@ -199,6 +230,8 @@ class Game:
 
     def _on_ohio_buff_start(self):
         self._play_music(cfg.OHIO_MUSIC_FILE)
+        self.achievements.unlock("ohio_member")
+        self._check_achievements()
 
     def _on_ohio_buff_end(self):
         if self._current_phonk_file:
@@ -221,6 +254,14 @@ class Game:
         self._current_phonk_file = filename
         if not self.ohio_event.is_buff_active:
             self._play_music(filename)
+
+    def _check_achievements(self):
+        """Evaluate achievement conditions and trigger toasts for newly unlocked ones."""
+        newly_unlocked = self.achievements.check_all(
+            self.stats, self.economy, self.generators, self.prestige, self.ohio_event
+        )
+        for ach in newly_unlocked:
+            self.toast.show(ach)
 
     # -- main loop ------------------------------------------------------
     def run(self):
@@ -343,6 +384,7 @@ class Game:
         # Fast clicks accumulate into one "+N" pop-up (see GainEmitter); the bob
         # and the counter swell give the per-click kick.
         self.gains.add(gain, pos=pos)
+        self._check_achievements()
 
     def buy_active_tab(self, index):
         """Attempt to buy row `index` of the shop's currently active tab."""
@@ -355,14 +397,26 @@ class Game:
             bought = self.ego_poses.buy(index, self.economy)
         elif tab == 3:
             bought = self.mewing.buy(index, self.economy)
-        else:
+        elif tab == 4:
             bought = self.npc_mode.buy(self.economy)
+        elif tab == 5:
+            # Prestige tab: index 3 is the "Ascend / Soft Reset" button
+            if index == 3:
+                bought = self.prestige.soft_reset(self.economy, self.generators, force=False)
+                if bought:
+                    self.button.rainbow = self.prestige.is_goat
+                    self.hud.bump()
+            else:
+                bought = False
+        else:
+            bought = False
 
         if bought:
-            self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses)
+            self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses, self.prestige)
             self.shop.flash(index)
             if tab == 1:
                 self._play_phonk(PHONK_DEFS[index].file)
+            self._check_achievements()
 
     # -- update -------------------------------------------------------
     def update(self, dt):
@@ -372,12 +426,16 @@ class Game:
         if self.ohio_event.is_buff_active:
             self._rgb_time += dt
         self.ohio_event.update(dt)
+        self.stats.update(dt)
         self.economy.update(dt)
         self.button.update(dt, pygame.mouse.get_pos())
         self.glow.update(dt)
         self.gains.update(dt)
         self.hud.update(dt)
         self.shop.update(dt)
+        self.toast.update(dt)
+
+        self._check_achievements()
 
         self._save_timer += dt
         if self._save_timer >= cfg.SAVE_INTERVAL_SECONDS:
@@ -408,7 +466,10 @@ class Game:
             self.ohio_event.draw(s)
             self.gains.draw(s)
             self.hud.draw(s, self.economy.aura, self.economy.per_second,
-                           ohio_buff_remaining=self.ohio_event.buff_remaining)
+                           ohio_buff_remaining=self.ohio_event.buff_remaining,
+                           prestige=self.prestige)
             self.collection.draw(s, self.generators)
             self.shop.draw(s, self.generators, self.economy,
-                            self.phonks, self.ego_poses, self.mewing, self.npc_mode)
+                            self.phonks, self.ego_poses, self.mewing, self.npc_mode,
+                            self.prestige, self.stats)
+            self.toast.draw(s)

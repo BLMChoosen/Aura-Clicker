@@ -24,7 +24,12 @@ CREATE TABLE IF NOT EXISTS slots (
     phonks_owned TEXT NOT NULL,
     ego_poses_owned TEXT NOT NULL,
     mewing_levels TEXT NOT NULL,
-    npc_mode_tier INTEGER NOT NULL
+    npc_mode_tier INTEGER NOT NULL,
+    total_clicks INTEGER NOT NULL DEFAULT 0,
+    total_aura_earned INTEGER NOT NULL DEFAULT 0,
+    time_played_seconds REAL NOT NULL DEFAULT 0.0,
+    prestige_tier INTEGER NOT NULL DEFAULT 0,
+    achievements TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -43,6 +48,16 @@ def _connect(db_path):
         conn.execute("ALTER TABLE slots ADD COLUMN ohio_buff_remaining REAL DEFAULT 0.0")
     if "ohio_cooldown_remaining" not in cols:
         conn.execute("ALTER TABLE slots ADD COLUMN ohio_cooldown_remaining REAL DEFAULT 0.0")
+    if "total_clicks" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN total_clicks INTEGER DEFAULT 0")
+    if "total_aura_earned" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN total_aura_earned INTEGER DEFAULT 0")
+    if "time_played_seconds" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN time_played_seconds REAL DEFAULT 0.0")
+    if "prestige_tier" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN prestige_tier INTEGER DEFAULT 0")
+    if "achievements" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN achievements TEXT DEFAULT '[]'")
     return conn
 
 
@@ -69,6 +84,12 @@ def _safe_float(value, default=0.0):
 
 def _row_to_dict(row):
     keys = row.keys()
+    ach_raw = row["achievements"] if "achievements" in keys else "[]"
+    try:
+        ach_list = list(json.loads(ach_raw)) if ach_raw else []
+    except (TypeError, ValueError, json.JSONDecodeError):
+        ach_list = []
+
     return {
         "aura": _safe_int(row["aura"]),
         "per_second_at_save": _safe_float(row["per_second_at_save"]),
@@ -81,6 +102,11 @@ def _row_to_dict(row):
         "npc_mode_tier": _safe_int(row["npc_mode_tier"]),
         "ohio_buff_remaining": _safe_float(row["ohio_buff_remaining"]) if "ohio_buff_remaining" in keys else 0.0,
         "ohio_cooldown_remaining": _safe_float(row["ohio_cooldown_remaining"]) if "ohio_cooldown_remaining" in keys else 0.0,
+        "total_clicks": _safe_int(row["total_clicks"]) if "total_clicks" in keys else 0,
+        "total_aura_earned": _safe_int(row["total_aura_earned"]) if "total_aura_earned" in keys else 0,
+        "time_played_seconds": _safe_float(row["time_played_seconds"]) if "time_played_seconds" in keys else 0.0,
+        "prestige_tier": _safe_int(row["prestige_tier"]) if "prestige_tier" in keys else 0,
+        "achievements": ach_list,
     }
 
 
@@ -109,7 +135,8 @@ def load_slot(db_path, slot_id):
         return None
 
 
-def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, npc_mode, ohio_event=None):
+def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, npc_mode,
+              ohio_event=None, stats=None, prestige=None, achievements=None):
     """Upsert slot `slot_id` from the live system objects."""
     conn = _connect(db_path)
     try:
@@ -118,12 +145,23 @@ def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, 
         created_at = existing["created_at"] if existing is not None else time.time()
         ohio_buff = float(ohio_event.buff_remaining) if ohio_event is not None else 0.0
         ohio_cooldown = float(ohio_event.cooldown_remaining) if ohio_event is not None else 0.0
+
+        live_stats = stats or getattr(economy, "stats", None)
+        total_clicks = live_stats.total_clicks if live_stats is not None else 0
+        total_aura = live_stats.total_aura_earned if live_stats is not None else economy.aura
+        time_played = live_stats.time_played_seconds if live_stats is not None else 0.0
+
+        p_tier = prestige.tier if prestige is not None else 0
+        ach_json = json.dumps(list(achievements.unlocked)) if achievements is not None else "[]"
+
         conn.execute(
             """INSERT INTO slots
                    (slot_id, aura, per_second_at_save, saved_at, created_at,
                     generators_owned, phonks_owned, ego_poses_owned, mewing_levels,
-                    npc_mode_tier, ohio_buff_remaining, ohio_cooldown_remaining)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    npc_mode_tier, ohio_buff_remaining, ohio_cooldown_remaining,
+                    total_clicks, total_aura_earned, time_played_seconds,
+                    prestige_tier, achievements)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(slot_id) DO UPDATE SET
                    aura=excluded.aura,
                    per_second_at_save=excluded.per_second_at_save,
@@ -134,12 +172,19 @@ def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, 
                    mewing_levels=excluded.mewing_levels,
                    npc_mode_tier=excluded.npc_mode_tier,
                    ohio_buff_remaining=excluded.ohio_buff_remaining,
-                   ohio_cooldown_remaining=excluded.ohio_cooldown_remaining""",
+                   ohio_cooldown_remaining=excluded.ohio_cooldown_remaining,
+                   total_clicks=excluded.total_clicks,
+                   total_aura_earned=excluded.total_aura_earned,
+                   time_played_seconds=excluded.time_played_seconds,
+                   prestige_tier=excluded.prestige_tier,
+                   achievements=excluded.achievements""",
             (
                 slot_id, economy.aura, economy.per_second, time.time(), created_at,
                 json.dumps(list(generators.owned)), json.dumps(list(phonks.owned)),
                 json.dumps(list(ego_poses.owned)), json.dumps(list(mewing.levels)),
                 npc_mode.tier, ohio_buff, ohio_cooldown,
+                total_clicks, total_aura, time_played,
+                p_tier, ach_json,
             ),
         )
         conn.commit()
@@ -182,7 +227,7 @@ def set_setting(db_path, key, value):
         conn.close()
 
 
-def apply_offline_earnings(data, economy, npc_mode):
+def apply_offline_earnings(data, economy, npc_mode, stats=None):
     """Credit aura earned while the game was closed, based on NPC Mode's
     unlocked rate and the APS recorded at save time. Returns
     ``(credited, elapsed_seconds)`` -- `credited` is 0 if NPC Mode is locked
@@ -199,4 +244,8 @@ def apply_offline_earnings(data, economy, npc_mode):
     gained = int(gained)
     if gained > 0:
         economy.aura += gained
+        if stats is not None:
+            stats.add_aura(gained)
+        elif getattr(economy, "stats", None) is not None:
+            economy.stats.add_aura(gained)
     return gained, elapsed

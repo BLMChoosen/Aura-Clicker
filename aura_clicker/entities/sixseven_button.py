@@ -28,6 +28,7 @@ class SixSevenButton:
         self.energy = 0.0        # 0..1, smoothed amplitude factor, chases `charge`
         self.press = 0.0         # 0..1, quick per-click squash
         self.hovered = False
+        self.rainbow = False     # Enabled when reaching GOAT tier prestige
 
         font = load_font(cfg.DIGIT_FONT_SIZE)
         self._six = font.render("6", True, cfg.DIGIT_COLOR).convert_alpha()
@@ -72,9 +73,30 @@ class SixSevenButton:
 
         body = pygame.Rect(0, 0, int(self.radius * 2), int(self.radius * 2 * squash))
         body.center = (int(cx), int(cy))
-        rim = tuple(round(lerp(a, b, e)) for a, b in zip(cfg.BUTTON_RIM, cfg.BUTTON_RIM_HOT))
-        rim_w = round(lerp(cfg.BUTTON_RIM_WIDTH, cfg.BUTTON_RIM_WIDTH_HOT, e))
-        pygame.draw.ellipse(surface, cfg.BUTTON_BODY_HOVER if self.hovered else cfg.BUTTON_BODY, body)
+
+        if self.rainbow:
+            # Full rainbow cycling effect for GOAT tier
+            hue = (self.anim_time * 110.0) % 360.0
+            c_body = pygame.Color(0)
+            c_body.hsva = (hue, 70 if not self.hovered else 50, 98, 100)
+            body_color = (c_body.r, c_body.g, c_body.b)
+
+            c_rim = pygame.Color(0)
+            c_rim.hsva = ((hue + 60.0) % 360.0, 95, 100, 100)
+            rim = (c_rim.r, c_rim.g, c_rim.b)
+            rim_w = round(lerp(cfg.BUTTON_RIM_WIDTH + 2, cfg.BUTTON_RIM_WIDTH_HOT + 4, e))
+
+            # Outer orbiting rainbow ring
+            c_ring = pygame.Color(0)
+            c_ring.hsva = ((hue + 140.0) % 360.0, 90, 100, 100)
+            ring_rect = body.inflate(16, 16)
+            pygame.draw.ellipse(surface, (c_ring.r, c_ring.g, c_ring.b), ring_rect, 3)
+        else:
+            body_color = cfg.BUTTON_BODY_HOVER if self.hovered else cfg.BUTTON_BODY
+            rim = tuple(round(lerp(a, b, e)) for a, b in zip(cfg.BUTTON_RIM, cfg.BUTTON_RIM_HOT))
+            rim_w = round(lerp(cfg.BUTTON_RIM_WIDTH, cfg.BUTTON_RIM_WIDTH_HOT, e))
+
+        pygame.draw.ellipse(surface, body_color, body)
         pygame.draw.ellipse(surface, rim, body, rim_w)
 
         for glyph, phase, dx in ((self._six, cfg.BOB_PHASE_SIX, -cfg.DIGIT_SPREAD),
