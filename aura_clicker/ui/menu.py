@@ -6,8 +6,9 @@ whichever screen is active for the current state.
 import pygame
 
 from aura_clicker.config import settings as cfg
-from aura_clicker.ui.widgets import draw_bevel_button, draw_outlined_text
+from aura_clicker.ui.widgets import draw_bevel_button, draw_outlined_text, format_count
 from aura_clicker.utils import clamp, load_font
+from aura_clicker.utils.assets import load_sprite
 
 
 def _button_rect(cx, cy, w=None, h=None):
@@ -303,6 +304,7 @@ class WelcomeBackMenu:
         self.amount_font = load_font(cfg.WELCOME_BACK_AMOUNT_FONT_SIZE)
         self.label_font = load_font(cfg.WELCOME_BACK_LABEL_FONT_SIZE)
         self.button_font = load_font(cfg.MENU_BUTTON_FONT_SIZE)
+        self._npc = load_sprite("npc_idle.png", size=108)
 
         cx, cy = cfg.WINDOW_SIZE[0] // 2, cfg.WINDOW_SIZE[1] // 2
         self.card_rect = _button_rect(cx, cy + 10, cfg.WELCOME_BACK_CARD_WIDTH,
@@ -318,28 +320,30 @@ class WelcomeBackMenu:
         surface.fill(cfg.BACKGROUND_BOTTOM)
         cx = cfg.WINDOW_SIZE[0] // 2
 
-        draw_outlined_text(surface, "WELCOME BACK!", self.title_font, cfg.HUD_COLOR,
+        draw_outlined_text(surface, "BEM-VINDO DE VOLTA!", self.title_font, cfg.HUD_COLOR,
                             midtop=(cx, self.card_rect.top - 90))
 
         away = _format_duration(elapsed_seconds)
-        subtitle = self.subtitle_font.render(f"You were away for {away}", True, cfg.HUD_DIM)
+        subtitle = self.subtitle_font.render(f"Tempo fora: {away}", True, cfg.HUD_DIM)
         surface.blit(subtitle, subtitle.get_rect(midtop=(cx, self.card_rect.top - 34)))
 
         draw_bevel_button(surface, self.card_rect, cfg.WELCOME_BACK_CARD_BG,
                            cfg.WELCOME_BACK_CARD_BG, outline=cfg.WELCOME_BACK_CARD_BORDER,
                            shadow_offset=0)
 
-        label = self.label_font.render("NPC Mode kept farming while you were gone",
-                                        True, (235, 225, 255))
-        surface.blit(label, label.get_rect(midtop=(cx, self.card_rect.top + 34)))
+        if self._npc is not None:
+            surface.blit(self._npc, self._npc.get_rect(midtop=(cx, self.card_rect.top + 12)))
 
-        draw_outlined_text(surface, f"+{credited:,} aura", self.amount_font,
+        label = self.label_font.render("Aura produzida pelo modo NPC", True,
+                                       cfg.COLLECTION_NAME_TEXT)
+        surface.blit(label, label.get_rect(midtop=(cx, self.card_rect.top + 121)))
+        draw_outlined_text(surface, f"+{format_count(credited)} aura", self.amount_font,
                             cfg.WELCOME_BACK_AMOUNT_COLOR,
-                            center=(cx, self.card_rect.centery + 24))
+                            center=(cx, self.card_rect.top + 177))
 
         mouse = pygame.mouse.get_pos()
         hover = self.collect_rect.collidepoint(mouse)
         bg = cfg.MENU_BUTTON_BG_HOVER if hover else cfg.WELCOME_BACK_BUTTON_BG
         draw_bevel_button(surface, self.collect_rect, bg, cfg.WELCOME_BACK_BUTTON_SHADOW)
-        draw_outlined_text(surface, "COLLECT", self.button_font, (255, 255, 255),
+        draw_outlined_text(surface, "COLETAR", self.button_font, (255, 255, 255),
                             center=self.collect_rect.center)
