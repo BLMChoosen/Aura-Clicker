@@ -2,7 +2,7 @@
 import pygame
 
 from aura_clicker.config import settings as cfg
-from aura_clicker.ui.widgets import draw_outlined_text, render_outlined_text
+from aura_clicker.ui.widgets import draw_outlined_text, format_count, render_outlined_text
 from aura_clicker.utils import load_font, smoothstep
 
 
@@ -34,7 +34,8 @@ class Hud:
         # 2. AURA Title & Big Counter
         draw_outlined_text(surface, "AURA", self.label_font, cfg.HUD_COLOR, midtop=(cx, 32))
 
-        num = render_outlined_text(f"{aura:,}", self.aura_font, cfg.HUD_COLOR)
+        amount = f"{aura:,}" if aura < 10**10 else format_count(aura)
+        num = render_outlined_text(amount, self.aura_font, cfg.HUD_COLOR)
         scale = 1.0 + cfg.AURA_POP_SCALE * smoothstep(self._pop)
         if scale > 1.001:
             num = pygame.transform.rotozoom(num, 0.0, scale)
@@ -44,7 +45,8 @@ class Hud:
         # 3. Passive gain /s
         badge_top = num_rect.bottom + 4
         if per_second > 0:
-            draw_outlined_text(surface, f"+{per_second:,.1f}/s", self.label_font,
+            rate = f"{per_second:,.1f}" if per_second < 10_000 else format_count(per_second)
+            draw_outlined_text(surface, f"+{rate}/s", self.label_font,
                                cfg.GAIN_TEXT_COLOR, midtop=(cx, badge_top))
             badge_top += 26
 
@@ -63,7 +65,7 @@ class Hud:
         mult = prestige.multiplier
 
         if is_goat:
-            text = f"👑 G.O.A.T. · BÔNUS {mult:g}x"
+            text = f"G.O.A.T. · BÔNUS {mult:g}x"
             # Rainbow cycling border and highlight for GOAT
             hue = (self._anim_time * 120.0) % 360.0
             c = pygame.Color(0)
@@ -73,7 +75,7 @@ class Hud:
             text_color = cfg.ACCENT_YELLOW
         elif tier > 0:
             tier_name = prestige.current_tier_def.name.upper()
-            text = f"⭐ TIER {tier}: {tier_name} · {mult:g}x"
+            text = f"TIER {tier}: {tier_name} · {mult:g}x"
             border_color = cfg.ACCENT_PURPLE
             bg_color = (36, 22, 60)
             text_color = (245, 235, 255)
@@ -140,7 +142,7 @@ class Hud:
         pygame.draw.rect(surface, cfg.OUTLINE_COLOR, bar_rect, 3, border_radius=10)
 
         # Centered countdown text
-        text_str = f"🔥 IN OHIO: 2x CLIQUES · {mins:02d}:{secs:02d} ({int(pct * 100)}%)"
+        text_str = f"IN OHIO: 2x CLIQUES · {mins:02d}:{secs:02d} ({int(pct * 100)}%)"
         draw_outlined_text(
             surface,
             text_str,

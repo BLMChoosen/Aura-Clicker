@@ -76,29 +76,18 @@ class Prestige:
         """Execute a soft reset if eligible (or if forced).
 
         Zeros current aura and all generators, advances the prestige tier to
-        the eligible tier (or at least next tier), and returns True.
+        the next tier, and returns True.
         Preserves all stats and grants the permanent multiplier.
         """
         aura_metric = lifetime_aura if lifetime_aura is not None else (
             economy.stats.total_aura_earned if getattr(economy, "stats", None) else economy.aura
         )
 
-        if not force and not self.can_prestige(aura_metric):
+        if self.is_max_tier or (not force and not self.can_prestige(aura_metric)):
             return False
 
-        # Advance tier to the highest eligible tier beyond current
-        target_tier = self.get_eligible_tier(aura_metric)
-        if target_tier <= self.tier and not force:
-            return False
-
-        if force and target_tier <= self.tier:
-            self.tier = min(self.tier + 1, len(PRESTIGE_TIERS) - 1)
-        else:
-            self.tier = min(target_tier, len(PRESTIGE_TIERS) - 1)
-
-        # Soft reset: zero current aura and generators
-        economy.aura = 0
-        for i in range(len(generators.owned)):
-            generators.owned[i] = 0
+        self.tier += 1
+        economy.reset_balance()
+        generators.owned[:] = [0] * len(generators.owned)
 
         return True

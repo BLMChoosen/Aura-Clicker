@@ -31,6 +31,11 @@ class Economy:
         self._fraction = 0.0        # sub-1 passive aura carried between frames
         self._click_fraction = 0.0  # sub-1 click aura carried between clicks
 
+    def reset_balance(self):
+        self.aura = 0
+        self._fraction = 0.0
+        self._click_fraction = 0.0
+
     def recalculate(self, generators, mewing, phonks, ego_poses, prestige=None):
         """Rebuild per_click/per_second from base sources + all multipliers."""
         prestige_mult = prestige.multiplier if prestige is not None else 1.0
