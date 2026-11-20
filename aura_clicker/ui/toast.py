@@ -2,7 +2,7 @@
 import pygame
 
 from aura_clicker.config import settings as cfg
-from aura_clicker.ui.widgets import draw_outlined_text
+from aura_clicker.ui.progress import MEDAL_COLORS, draw_medal
 from aura_clicker.utils import clamp, load_font, smoothstep
 
 
@@ -43,7 +43,7 @@ class AchievementToast:
         if self.current is None:
             return
 
-        # Slide in from top (y: -70 to 14) and slide out when expiring
+        # Slide up into the space below the click button, leaving the tier visible.
         time_alive = self.DURATION - self.timer
         if time_alive < self.SLIDE_TIME:
             progress = smoothstep(clamp(time_alive / self.SLIDE_TIME, 0.0, 1.0))
@@ -54,7 +54,7 @@ class AchievementToast:
 
         card_w, card_h = 420, 64
         cx = cfg.SCENE_WIDTH // 2
-        y = int(progress * (16 + card_h) - card_h)
+        y = round(cfg.WINDOW_SIZE[1] - 126 * progress)
 
         card_rect = pygame.Rect(0, 0, card_w, card_h)
         card_rect.midtop = (cx, y)
@@ -70,12 +70,13 @@ class AchievementToast:
 
         # Accent icon tag
         icon_rect = pygame.Rect(card_rect.left + 10, card_rect.top + 10, 44, 44)
-        pygame.draw.rect(surface, cfg.ACCENT_ORANGE, icon_rect, border_radius=8)
-        draw_outlined_text(surface, "6-7", self.name_font, (255, 255, 255), center=icon_rect.center)
+        pygame.draw.rect(surface, cfg.PANEL_BG_DARK_ALT, icon_rect, border_radius=8)
+        draw_medal(surface, icon_rect.center, self.current.medal)
 
         # Texts
         text_x = icon_rect.right + 12
-        title_surf = self.title_font.render("CONQUISTA DESBLOQUEADA!", True, cfg.ACCENT_YELLOW)
+        title_surf = self.title_font.render("CONQUISTA DESBLOQUEADA!", True,
+                                            MEDAL_COLORS[self.current.medal])
         surface.blit(title_surf, (text_x, card_rect.top + 8))
 
         name_surf = self.name_font.render(self.current.name, True, (255, 255, 255))

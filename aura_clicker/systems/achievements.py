@@ -13,6 +13,8 @@ class AchievementDef:
     name: str
     description: str
     condition: Callable | None = None
+    medal: str = "bronze"
+    secret: bool = False
 
 
 ACHIEVEMENT_DEFS = (
@@ -33,18 +35,21 @@ ACHIEVEMENT_DEFS = (
         "Sigma na Prática",
         "Alcançou 1.000 cliques manuais.",
         lambda s, e, g, p, o: s.total_clicks >= 1_000,
+        medal="prata",
     ),
     AchievementDef(
         "clicks_10k",
         "Grindset Pesado",
         "Alcançou 10.000 cliques manuais.",
         lambda s, e, g, p, o: s.total_clicks >= 10_000,
+        medal="prata",
     ),
     AchievementDef(
         "clicks_100k",
         "100k Clicks",
         "Completou a marca épica de 100.000 cliques!",
         lambda s, e, g, p, o: s.total_clicks >= 100_000,
+        medal="ouro",
     ),
     AchievementDef(
         "first_generator",
@@ -57,36 +62,60 @@ ACHIEVEMENT_DEFS = (
         "Milionário de Aura",
         "Conquistou 1.000.000 de aura acumulada vitalícia.",
         lambda s, e, g, p, o: s.total_aura_earned >= 1_000_000,
+        medal="prata",
     ),
     AchievementDef(
         "aura_1b",
         "Bilionário de Aura",
         "Conquistou 1.000.000.000 de aura acumulada vitalícia.",
         lambda s, e, g, p, o: s.total_aura_earned >= 1_000_000_000,
+        medal="ouro",
     ),
     AchievementDef(
         "first_reset",
         "Primeiro Reset",
         "Fez o seu primeiro prestígio e ascendeu como Sigma.",
         lambda s, e, g, p, o: p.tier >= 1,
+        medal="prata",
     ),
     AchievementDef(
         "ohio_member",
         "Membro do Ohio",
         "Ativou o poder proibido do Abacatudo em Ohio.",
         lambda s, e, g, p, o: o.is_buff_active,
+        medal="prata",
+        secret=True,
     ),
     AchievementDef(
         "goat_tier",
         "O G.O.A.T.",
         "Alcançou o prestígio lendário GOAT!",
         lambda s, e, g, p, o: p.is_goat,
+        medal="ouro",
     ),
     AchievementDef(
         "time_1h",
         "1 Hora de Puro Foco",
         "Jogou Aura Clicker por pelo menos 1 hora (3.600s).",
         lambda s, e, g, p, o: s.time_played_seconds >= 3600.0,
+        medal="prata",
+    ),
+    AchievementDef(
+        "six_seven_squad", "Esquadrão 6-7",
+        "Manteve 67 brainrots ativos na mesma rodada.",
+        lambda s, e, g, p, o: sum(g.owned) >= 67,
+        medal="ouro", secret=True,
+    ),
+    AchievementDef(
+        "complete_collection", "Coleção Completa",
+        "Comprou pelo menos um brainrot de cada tipo na mesma rodada.",
+        lambda s, e, g, p, o: all(g.owned),
+        medal="ouro",
+    ),
+    AchievementDef(
+        "platinum", "Aura de Platina",
+        "Desbloqueou todas as outras conquistas, incluindo as secretas.",
+        medal="platina",
     ),
 )
 
@@ -121,6 +150,8 @@ class Achievements:
                 self.unlocked.add(ach.id)
                 self.recently_unlocked.append(ach)
                 newly_unlocked.append(ach)
+        if all(ach.id in self.unlocked for ach in ACHIEVEMENT_DEFS[:-1]) and self.unlock("platinum"):
+            newly_unlocked.append(ACHIEVEMENT_BY_ID["platinum"])
         return newly_unlocked
 
     def pop_recent(self):
