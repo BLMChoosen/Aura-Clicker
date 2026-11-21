@@ -5,17 +5,20 @@ list of ``ShopRow`` view-models by a small per-tab adapter function below, so
 row-drawing/hit-testing code six times.
 """
 from dataclasses import dataclass
+from functools import lru_cache
+from math import sin
 
 import pygame
 
 from aura_clicker.config import settings as cfg
 from aura_clicker.systems.ego_poses import EGO_POSE_DEFS
 from aura_clicker.systems.generators import GENERATOR_DEFS
-from aura_clicker.systems.mewing import MEWING_LEVEL_BONUS_PCT, MEWING_MAX_LEVEL
+from aura_clicker.systems.mewing import MEWING_LEVEL_BONUS_PCT
 from aura_clicker.systems.npc_mode import NPC_TIER_DEFS
 from aura_clicker.systems.phonks import PHONK_DEFS
-from aura_clicker.ui.widgets import draw_bevel_button
+from aura_clicker.ui.widgets import draw_bevel_button, format_count
 from aura_clicker.utils import draw_alpha, load_font
+from aura_clicker.utils.assets import load_sprite
 
 # short labels for the cramped tab bar; TAB_TITLES are the full names shown
 # as the panel's title once a tab is active (plenty of room there).
@@ -45,7 +48,7 @@ def _rows_brainrot(generators, economy, *_):
         cost = generators.cost(i)
         rows.append(ShopRow(
             f"{d.name}  x{owned}",
-            f"{cost:,} aura   +{d.yield_per_unit:g}/s",
+            f"{format_count(cost)} aura   +{format_count(d.yield_per_unit)}/s",
             economy.aura >= cost,
         ))
     return rows
@@ -55,11 +58,12 @@ def _rows_phonks(generators, economy, phonks, ego_poses, mewing, npc_mode, *args
     rows = []
     for i, d in enumerate(PHONK_DEFS):
         if phonks.owned[i]:
-            rows.append(ShopRow(d.name, "OWNED", True, True))
+            status = "Selecionada" if phonks.selected == i else "Selecionar faixa"
+            rows.append(ShopRow(d.name, status, True, True))
         else:
             cost = phonks.cost(i)
             rows.append(ShopRow(
-                d.name, f"{cost:,} aura   +{d.bonus_pct:g}% APS",
+                d.name, f"{format_count(cost)} aura   +{d.bonus_pct:g}% APS",
                 economy.aura >= cost,
             ))
     return rows
@@ -69,11 +73,12 @@ def _rows_ego_poses(generators, economy, phonks, ego_poses, mewing, npc_mode, *a
     rows = []
     for i, d in enumerate(EGO_POSE_DEFS):
         if ego_poses.owned[i]:
-            rows.append(ShopRow(d.name, "OWNED", True, True))
+            status = "Equipada" if ego_poses.equipped == i else "Equipar pose"
+            rows.append(ShopRow(d.name, f"{status} · +{d.bonus_pct:g}%", True, True))
         else:
             cost = ego_poses.cost(i)
             rows.append(ShopRow(
-                d.name, f"{cost:,} aura   +{d.bonus_pct:g}% APS/click",
+                d.name, f"{format_count(cost)} aura · +{d.bonus_pct:g}%/clique",
                 economy.aura >= cost,
             ))
     return rows
@@ -84,12 +89,11 @@ def _rows_mewing(generators, economy, phonks, ego_poses, mewing, npc_mode, *args
     for i, d in enumerate(GENERATOR_DEFS):
         level = mewing.levels[i]
         cost = mewing.cost(i)
-        label = f"{d.name}  Lv.{level}/{MEWING_MAX_LEVEL}"
         if cost is None:
-            rows.append(ShopRow(label, "MAXED", True, True))
+            rows.append(ShopRow(d.name, f"Nv. {level} · máximo", True, True))
         else:
             rows.append(ShopRow(
-                label, f"{cost:,} aura   +{MEWING_LEVEL_BONUS_PCT}% yield",
+                d.name, f"Nv. {level} · {format_count(cost)} aura · +{MEWING_LEVEL_BONUS_PCT}%",
                 economy.aura >= cost,
             ))
     return rows
@@ -102,10 +106,10 @@ def _rows_npc_mode(generators, economy, phonks, ego_poses, mewing, npc_mode, *ar
     cost = npc_mode.next_cost()
     if cost is None:
         rate = npc_mode.offline_rate() * 100
-        return [ShopRow(label, f"MAXED  ({rate:g}%/s offline)", True, True)]
+        return [ShopRow(label, f"Máximo · {rate:g}% APS offline", True, True)]
     next_def = NPC_TIER_DEFS[tier]
     return [ShopRow(
-        label, f"{cost:,} aura   +{next_def.offline_rate_pct:g}%/s offline",
+        label, f"{format_count(cost)} aura · {next_def.offline_rate_pct:g}% APS",
         economy.aura >= cost,
     )]
 
@@ -131,7 +135,7 @@ def _rows_prestige(generators, economy, phonks, ego_poses, mewing, npc_mode, pre
         ),
         ShopRow(
             "Aura Vitalícia Total",
-            f"{lifetime:,} aura acumulada",
+            f"{format_count(lifetime)} aura acumulada",
             True, True,
         ),
     ]
@@ -141,31 +145,31 @@ def _rows_prestige(generators, economy, phonks, ego_poses, mewing, npc_mode, pre
         eligible = prestige.can_prestige(lifetime)
         rows.append(ShopRow(
             f"Meta: Tier {next_d.tier} ({next_d.name})",
-            f"Requer {next_d.req_aura:,} ({next_d.multiplier:g}x mult)",
+            f"Requer {format_count(next_d.req_aura)} ({next_d.multiplier:g}x mult)",
             eligible, eligible,
         ))
         if eligible:
             rows.append(ShopRow(
-                f"⚡ ASCENDER AO TIER {next_d.tier}!",
-                f"Soft Reset (+{next_d.multiplier:g}x Bônus)",
+                f"ASCENDER AO TIER {next_d.tier}",
+                "Reinicia aura e brainrots ativos",
                 True, False,
             ))
         else:
             diff = next_d.req_aura - lifetime
             rows.append(ShopRow(
-                "⚡ ASCENDER (BLOQUEADO)",
-                f"Faltam {max(0, diff):,} aura acumulada",
+                "ASCENDER (BLOQUEADO)",
+                f"Faltam {format_count(max(0, diff))} aura acumulada",
                 False, False,
             ))
     else:
         rows.append(ShopRow(
-            "👑 G.O.A.T. CONQUISTADO!",
-            "Bônus Máximo 67x · Modo Rainbow Ativo",
+            "G.O.A.T. CONQUISTADO!",
+            "67× permanente · Rainbow ativo",
             True, True,
         ))
         rows.append(ShopRow(
-            "Lenda do 6-7",
-            "Você atingiu o ápice absoluto da aura!",
+            "Prestígio máximo",
+            "Coleção e conquistas disponíveis",
             True, True,
         ))
 
@@ -191,6 +195,27 @@ class Shop:
         self.active_tab = 0
         self._flash = {}   # {(tab_index, row_index): 0..1} purchase pulse
         self._scroll = [0.0] * len(TAB_LABELS)   # px scrolled down, per tab
+        self._brainrots = [load_sprite("brainrots", d.id + ".png", size=36) for d in GENERATOR_DEFS]
+        self._poses = [load_sprite("ego_poses", d.id + ".png", size=36) for d in EGO_POSE_DEFS]
+        self._npc = load_sprite("npc_idle.png", size=36)
+        self._mewing = load_sprite("ego_poses", "jaw_flex.png", size=43)
+        self._time = 0.0
+        self.preview_index = None
+
+    def reset(self):
+        self.active_tab = 0
+        self._flash.clear()
+        self._scroll[:] = [0.0] * len(TAB_LABELS)
+        self.preview_index = None
+
+    @staticmethod
+    @lru_cache(maxsize=384)
+    def _render(font, text, color, width):
+        if font.size(text)[0] > width:
+            while text and font.size(text + "…")[0] > width:
+                text = text[:-1]
+            text += "…"
+        return font.render(text, True, color)
 
     # -- geometry / hit-testing -----------------------------------------
     def tab_rect(self, index):
@@ -240,10 +265,18 @@ class Shop:
     def flash(self, index):
         self._flash[(self.active_tab, index)] = 1.0
 
+    def preview_rect(self, index):
+        row = self.row_rect(index)
+        return pygame.Rect(row.right - 36, row.centery - 14, 28, 28)
+
     def update(self, dt):
+        self._time += dt
         for key, v in list(self._flash.items()):
-            if v:
-                self._flash[key] = max(0.0, v - dt / cfg.SHOP_FLASH_DECAY_TIME)
+            remaining = v - dt / cfg.SHOP_FLASH_DECAY_TIME
+            if remaining > 0:
+                self._flash[key] = remaining
+            else:
+                del self._flash[key]
 
     # -- draw -------------------------------------------------------------
     def draw(self, surface, generators, economy, phonks, ego_poses, mewing, npc_mode, prestige=None, stats=None):
@@ -266,7 +299,12 @@ class Shop:
                                   (rect.left, rect.bottom - 2), (rect.right, rect.bottom - 2), 3)
 
         title = self.title_font.render(TAB_TITLES[self.active_tab], True, (255, 255, 255))
-        surface.blit(title, title.get_rect(midtop=(panel.centerx, cfg.SHOP_TAB_BAR_HEIGHT + 16)))
+        title_rect = title.get_rect(midtop=(panel.centerx, cfg.SHOP_TAB_BAR_HEIGHT + 16))
+        surface.blit(title, title_rect)
+        if self.active_tab == 3 and self._mewing is not None:
+            offset = round(3 * sin(self._time * 3))
+            surface.blit(self._mewing, self._mewing.get_rect(
+                midright=(title_rect.left - 5, title_rect.centery + offset)))
 
         visible = self._visible_rect()
         prev_clip = surface.get_clip()
@@ -291,11 +329,33 @@ class Shop:
             draw_bevel_button(surface, rect, bg, shadow, radius=6, border_width=2,
                                shadow_offset=3)
 
-            name = self.name_font.render(row.label, True, text_color)
-            surface.blit(name, name.get_rect(topleft=(rect.x + 8, rect.y + 4)))
+            sprite = None
+            if self.active_tab in (0, 3):
+                sprite = self._brainrots[i]
+            elif self.active_tab == 2:
+                sprite = self._poses[i]
+            elif self.active_tab == 4:
+                sprite = self._npc
+            text_x = rect.x + 8
+            if sprite is not None:
+                bob = round(2 * sin(self._time * 3 + i)) if self.active_tab in (2, 3, 4) else 0
+                surface.blit(sprite, sprite.get_rect(midleft=(text_x, rect.centery + bob)))
+                text_x += 42
+            text_width = rect.right - text_x - (42 if self.active_tab == 1 else 8)
+            name = self._render(self.name_font, row.label, text_color, text_width)
+            detail = self._render(self.detail_font, row.detail, text_color, text_width)
+            surface.blit(name, (text_x, rect.y + 4))
+            surface.blit(detail, (text_x, rect.y + 26))
 
-            detail = self.detail_font.render(row.detail, True, text_color)
-            surface.blit(detail, detail.get_rect(topleft=(rect.x + 8, rect.y + 26)))
+            if self.active_tab == 1:
+                preview = self.preview_rect(i)
+                pygame.draw.rect(surface, cfg.PANEL_BG_DARK, preview, border_radius=6)
+                x, y = preview.center
+                if self.preview_index == i:
+                    pygame.draw.rect(surface, cfg.HUD_COLOR, (x - 5, y - 5, 10, 10))
+                else:
+                    pygame.draw.polygon(surface, cfg.HUD_COLOR,
+                                        [(x - 4, y - 6), (x - 4, y + 6), (x + 6, y)])
 
             flash_v = self._flash.get((self.active_tab, i), 0.0)
             if flash_v:

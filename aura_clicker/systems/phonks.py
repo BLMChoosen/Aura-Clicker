@@ -51,6 +51,11 @@ class Phonks:
 
     def __init__(self):
         self.owned = [False] * len(PHONK_DEFS)
+        self.selected = None
+
+    @property
+    def selected_id(self):
+        return None if self.selected is None else PHONK_DEFS[self.selected].id
 
     def cost(self, index):
         return PHONK_DEFS[index].cost
