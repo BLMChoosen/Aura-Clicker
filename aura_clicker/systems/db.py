@@ -29,7 +29,10 @@ CREATE TABLE IF NOT EXISTS slots (
     total_aura_earned INTEGER NOT NULL DEFAULT 0,
     time_played_seconds REAL NOT NULL DEFAULT 0.0,
     prestige_tier INTEGER NOT NULL DEFAULT 0,
-    achievements TEXT NOT NULL DEFAULT '[]'
+    achievements TEXT NOT NULL DEFAULT '[]',
+    selected_phonk TEXT,
+    equipped_pose TEXT,
+    ohio_spawn_remaining REAL NOT NULL DEFAULT 0.0
 );
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -51,13 +54,24 @@ def _connect(db_path):
     if "total_clicks" not in cols:
         conn.execute("ALTER TABLE slots ADD COLUMN total_clicks INTEGER DEFAULT 0")
     if "total_aura_earned" not in cols:
-        conn.execute("ALTER TABLE slots ADD COLUMN total_aura_earned INTEGER DEFAULT 0")
+        conn.executescript("""
+            BEGIN;
+            ALTER TABLE slots ADD COLUMN total_aura_earned INTEGER DEFAULT 0;
+            UPDATE slots SET total_aura_earned = aura;
+            COMMIT;
+        """)
     if "time_played_seconds" not in cols:
         conn.execute("ALTER TABLE slots ADD COLUMN time_played_seconds REAL DEFAULT 0.0")
     if "prestige_tier" not in cols:
         conn.execute("ALTER TABLE slots ADD COLUMN prestige_tier INTEGER DEFAULT 0")
     if "achievements" not in cols:
         conn.execute("ALTER TABLE slots ADD COLUMN achievements TEXT DEFAULT '[]'")
+    if "selected_phonk" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN selected_phonk TEXT")
+    if "equipped_pose" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN equipped_pose TEXT")
+    if "ohio_spawn_remaining" not in cols:
+        conn.execute("ALTER TABLE slots ADD COLUMN ohio_spawn_remaining REAL NOT NULL DEFAULT 0.0")
     return conn
 
 
@@ -82,6 +96,12 @@ def _safe_float(value, default=0.0):
     return f if math.isfinite(f) else default
 
 
+def _sqlite_int(value):
+    # INTEGER affinity would round oversized numeric text into a REAL.
+    # A BLOB holding ASCII digits round-trips exactly through int().
+    return value if -(2**63) <= value < 2**63 else str(value).encode("ascii")
+
+
 def _row_to_dict(row):
     keys = row.keys()
     ach_raw = row["achievements"] if "achievements" in keys else "[]"
@@ -102,11 +122,14 @@ def _row_to_dict(row):
         "npc_mode_tier": _safe_int(row["npc_mode_tier"]),
         "ohio_buff_remaining": _safe_float(row["ohio_buff_remaining"]) if "ohio_buff_remaining" in keys else 0.0,
         "ohio_cooldown_remaining": _safe_float(row["ohio_cooldown_remaining"]) if "ohio_cooldown_remaining" in keys else 0.0,
+        "ohio_spawn_remaining": _safe_float(row["ohio_spawn_remaining"]),
         "total_clicks": _safe_int(row["total_clicks"]) if "total_clicks" in keys else 0,
         "total_aura_earned": _safe_int(row["total_aura_earned"]) if "total_aura_earned" in keys else 0,
         "time_played_seconds": _safe_float(row["time_played_seconds"]) if "time_played_seconds" in keys else 0.0,
         "prestige_tier": _safe_int(row["prestige_tier"]) if "prestige_tier" in keys else 0,
         "achievements": ach_list,
+        "selected_phonk": row["selected_phonk"],
+        "equipped_pose": row["equipped_pose"],
     }
 
 
@@ -145,6 +168,7 @@ def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, 
         created_at = existing["created_at"] if existing is not None else time.time()
         ohio_buff = float(ohio_event.buff_remaining) if ohio_event is not None else 0.0
         ohio_cooldown = float(ohio_event.cooldown_remaining) if ohio_event is not None else 0.0
+        ohio_spawn = float(ohio_event.spawn_remaining) if ohio_event is not None else 0.0
 
         live_stats = stats or getattr(economy, "stats", None)
         total_clicks = live_stats.total_clicks if live_stats is not None else 0
@@ -160,8 +184,8 @@ def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, 
                     generators_owned, phonks_owned, ego_poses_owned, mewing_levels,
                     npc_mode_tier, ohio_buff_remaining, ohio_cooldown_remaining,
                     total_clicks, total_aura_earned, time_played_seconds,
-                    prestige_tier, achievements)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    prestige_tier, achievements, selected_phonk, equipped_pose, ohio_spawn_remaining)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(slot_id) DO UPDATE SET
                    aura=excluded.aura,
                    per_second_at_save=excluded.per_second_at_save,
@@ -173,18 +197,21 @@ def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, 
                    npc_mode_tier=excluded.npc_mode_tier,
                    ohio_buff_remaining=excluded.ohio_buff_remaining,
                    ohio_cooldown_remaining=excluded.ohio_cooldown_remaining,
+                   ohio_spawn_remaining=excluded.ohio_spawn_remaining,
                    total_clicks=excluded.total_clicks,
                    total_aura_earned=excluded.total_aura_earned,
                    time_played_seconds=excluded.time_played_seconds,
                    prestige_tier=excluded.prestige_tier,
-                   achievements=excluded.achievements""",
+                   achievements=excluded.achievements,
+                   selected_phonk=excluded.selected_phonk,
+                   equipped_pose=excluded.equipped_pose""",
             (
-                slot_id, economy.aura, economy.per_second, time.time(), created_at,
+                slot_id, _sqlite_int(economy.aura), economy.per_second, time.time(), created_at,
                 json.dumps(list(generators.owned)), json.dumps(list(phonks.owned)),
                 json.dumps(list(ego_poses.owned)), json.dumps(list(mewing.levels)),
                 npc_mode.tier, ohio_buff, ohio_cooldown,
-                total_clicks, total_aura, time_played,
-                p_tier, ach_json,
+                _sqlite_int(total_clicks), _sqlite_int(total_aura), time_played,
+                p_tier, ach_json, phonks.selected_id, ego_poses.equipped_id, ohio_spawn,
             ),
         )
         conn.commit()

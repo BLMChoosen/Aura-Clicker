@@ -49,6 +49,12 @@ class OhioEvent:
     def cooldown_remaining(self):
         return max(0.0, self.cooldown_timer) if self.state == self.STATE_COOLDOWN else 0.0
 
+    @property
+    def spawn_remaining(self):
+        if self.state == self.STATE_SPAWNED and self.abacatudo is not None:
+            return self.abacatudo.lifetime
+        return 0.0
+
     def spawn(self, pos=None, velocity=None):
         """Force or trigger an Abacatudo spawn on screen."""
         self.abacatudo = Abacatudo(pos=pos, velocity=velocity)
