@@ -40,8 +40,16 @@ from aura_clicker.ui import (
     SlotsMenu,
     WelcomeBackMenu,
 )
+from aura_clicker.ui.progress import ProgressPanel
 from aura_clicker.ui.toast import AchievementToast
-from aura_clicker.utils import asset_path, make_rgb_gradient, make_vertical_gradient
+from aura_clicker.ui.widgets import draw_outlined_text
+from aura_clicker.utils import (
+    asset_path,
+    clear_font_cache,
+    make_rgb_gradient,
+    make_vertical_gradient,
+)
+from aura_clicker.utils.assets import load_sprite
 
 
 def _fit(values, size, fill):
@@ -55,8 +63,12 @@ def _fit(values, size, fill):
 class Game:
     def __init__(self):
         pygame.init()
+        clear_font_cache()
         self.screen = pygame.display.set_mode(cfg.WINDOW_SIZE)
         pygame.display.set_caption(cfg.WINDOW_TITLE)
+        self._icon = load_sprite("goat_icon.png", size=64)
+        if self._icon is not None:
+            pygame.display.set_icon(self._icon)
         self.clock = pygame.time.Clock()
         self.running = True
 
@@ -67,12 +79,18 @@ class Game:
         self._welcome_back = None    # {"credited": int, "elapsed": float} or None
         self._current_phonk_file = None
         self._rgb_time = 0.0
+        self._preview_timer = 0.0
+        self._splash_timer = 0.0
+        self._splash_goat = load_sprite("goat_icon.png", size=206)
+        self._pose_portraits = [
+            load_sprite("ego_poses", pose.id + ".png", size=100) for pose in EGO_POSE_DEFS
+        ]
 
         self.music_volume = db.get_setting_float(
             self.db_path, "music_volume", cfg.DEFAULT_MUSIC_VOLUME)
         self.sfx_volume = db.get_setting_float(
             self.db_path, "sfx_volume", cfg.DEFAULT_SFX_VOLUME)
-        pygame.mixer.music.set_volume(self.music_volume)
+        self.set_music_volume(self.music_volume)
 
         # -- menu screens -----------------------------------------------
         self.main_menu = MainMenu()
@@ -86,11 +104,11 @@ class Game:
         self._button_center = (cfg.SCENE_WIDTH // 2, int(h * cfg.BUTTON_CENTER_Y))
         self.background = make_vertical_gradient(cfg.WINDOW_SIZE, cfg.BACKGROUND_TOP,
                                                  cfg.BACKGROUND_BOTTOM)
+        self._ohio_background = pygame.Surface((cfg.SCENE_WIDTH, h), depth=32)
         self.hud = Hud()
         self.collection = Collection()
         self.shop = Shop()
-        self.toast = AchievementToast()
-        self._save_timer = 0.0
+        self.progress = ProgressPanel()
 
         self._build_gameplay_systems()
 
@@ -117,7 +135,17 @@ class Game:
         self.ohio_event.on_buff_start = self._on_ohio_buff_start
         self.ohio_event.on_buff_end = self._on_ohio_buff_end
         self.ohio_event.on_click_callback = self._on_ohio_click
-        self.shop.active_tab = 0
+        self.shop.reset()
+        self.collection.reset()
+        self.progress.open = False
+        self.progress.scroll = 0
+        self.toast = AchievementToast()
+        self._save_timer = 0.0
+        self._achievement_timer = 0.0
+        self._ascension_timer = 0.0
+        self._preview_timer = 0.0
+        self._current_phonk_file = None
+        self._rgb_time = 0.0
         self.button.rainbow = self.prestige.is_goat
 
     @property
@@ -142,7 +170,8 @@ class Game:
     def exit_to_menu(self):
         if self.state == "playing":
             self._save()
-        pygame.mixer.music.stop()
+        if pygame.mixer.get_init():
+            pygame.mixer.music.stop()
         self.active_slot = None
         self._refresh_slots()
         self.state = "menu"
@@ -159,6 +188,11 @@ class Game:
         self.generators.owned = _fit(data["generators_owned"], len(GENERATOR_DEFS), 0)
         self.phonks.owned = _fit(data["phonks_owned"], len(PHONK_DEFS), False)
         self.ego_poses.owned = _fit(data["ego_poses_owned"], len(EGO_POSE_DEFS), False)
+        self.ego_poses.equipped = next(
+            (i for i, pose in enumerate(EGO_POSE_DEFS)
+             if self.ego_poses.owned[i] and pose.id == data.get("equipped_pose")),
+            None,
+        )
         self.mewing.levels = _fit(data["mewing_levels"], len(GENERATOR_DEFS), 0)
         self.npc_mode.tier = max(0, min(data["npc_mode_tier"], len(NPC_TIER_DEFS)))
 
@@ -166,12 +200,13 @@ class Game:
         self.stats.total_clicks = data.get("total_clicks", 0)
         self.stats.total_aura_earned = data.get("total_aura_earned", self.economy.aura)
         self.stats.time_played_seconds = data.get("time_played_seconds", 0.0)
-        self.prestige.tier = data.get("prestige_tier", 0)
+        self.prestige = Prestige(data.get("prestige_tier", 0))
         self.achievements = Achievements(data.get("achievements", []))
         self.button.rainbow = self.prestige.is_goat
 
         buff_rem = data.get("ohio_buff_remaining", 0.0)
         cd_rem = data.get("ohio_cooldown_remaining", 0.0)
+        spawn_remaining = data.get("ohio_spawn_remaining", 0.0)
         if buff_rem > 0:
             self.ohio_event.spawn()
             self.ohio_event.state = OhioEvent.STATE_BUFF_ACTIVE
@@ -179,22 +214,24 @@ class Game:
             if self.ohio_event.abacatudo is not None:
                 self.ohio_event.abacatudo.is_persistent = True
             self._on_ohio_buff_start()
+        elif spawn_remaining > 0:
+            self.ohio_event.spawn()
+            self.ohio_event.abacatudo.lifetime = min(spawn_remaining, cfg.OHIO_SPAWN_LIFETIME)
         else:
             self.ohio_event.state = OhioEvent.STATE_COOLDOWN
             self.ohio_event.cooldown_timer = cd_rem if cd_rem > 0 else cfg.OHIO_COOLDOWN_MIN
-
-        self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses, self.prestige)
 
         credited, elapsed = db.apply_offline_earnings(data, self.economy, self.npc_mode, self.stats)
         if credited > 0:
             self.gains.add(credited)
             self._welcome_back = {"credited": credited, "elapsed": elapsed}
 
-        # resume whichever Phonk was bought last, so returning players
-        # don't sit in silence until their next purchase
+        # Older saves used the highest owned track as their playback default.
         owned_indices = [i for i, on in enumerate(self.phonks.owned) if on]
         if owned_indices:
-            self._play_phonk(PHONK_DEFS[owned_indices[-1]].file)
+            selected = next((i for i in owned_indices
+                             if PHONK_DEFS[i].id == data.get("selected_phonk")), owned_indices[-1])
+            self._select_phonk(selected)
 
     def _save(self):
         if self.active_slot is None:
@@ -220,7 +257,8 @@ class Game:
 
     def set_music_volume(self, value):
         self.music_volume = value
-        pygame.mixer.music.set_volume(value)
+        if pygame.mixer.get_init():
+            pygame.mixer.music.set_volume(value)
 
     def set_sfx_volume(self, value):
         self.sfx_volume = value
@@ -229,23 +267,31 @@ class Game:
         self.hud.bump()
 
     def _on_ohio_buff_start(self):
+        self._preview_timer = 0.0
+        self.shop.preview_index = None
         self._play_music(cfg.OHIO_MUSIC_FILE)
         self.achievements.unlock("ohio_member")
         self._check_achievements()
 
     def _on_ohio_buff_end(self):
+        self._resume_phonk()
+
+    def _resume_phonk(self):
+        self._preview_timer = 0.0
+        self.shop.preview_index = None
         if self._current_phonk_file:
             self._play_music(self._current_phonk_file)
-        else:
+        elif pygame.mixer.get_init():
             pygame.mixer.music.stop()
 
-    def _play_music(self, filename):
+    def _play_music(self, filename, loops=-1):
         try:
             pygame.mixer.music.load(asset_path("sounds", "Musics", filename))
             pygame.mixer.music.set_volume(self.music_volume)
-            pygame.mixer.music.play(loops=-1)
+            pygame.mixer.music.play(loops=loops)
         except pygame.error:
-            pass
+            return False
+        return True
 
     def _play_phonk(self, filename):
         """Start `filename` (under assets/sounds/Musics/) looping forever.
@@ -255,16 +301,32 @@ class Game:
         if not self.ohio_event.is_buff_active:
             self._play_music(filename)
 
+    def _select_phonk(self, index):
+        self.phonks.selected = index
+        self._preview_timer = 0.0
+        self.shop.preview_index = None
+        self._play_phonk(PHONK_DEFS[index].file)
+
+    def _preview_phonk(self, index):
+        if self.ohio_event.is_buff_active:
+            return
+        if self.shop.preview_index == index:
+            self._resume_phonk()
+        elif self._play_music(PHONK_DEFS[index].file, loops=0):
+            self.shop.preview_index = index
+            self._preview_timer = 8.0
+
     def _check_achievements(self):
         """Evaluate achievement conditions and trigger toasts for newly unlocked ones."""
-        newly_unlocked = self.achievements.check_all(
+        self.achievements.check_all(
             self.stats, self.economy, self.generators, self.prestige, self.ohio_event
         )
-        for ach in newly_unlocked:
+        while (ach := self.achievements.pop_recent()) is not None:
             self.toast.show(ach)
 
     # -- main loop ------------------------------------------------------
     def run(self):
+        self._splash_timer = 1.5
         while self.running:
             dt = min(self.clock.tick(cfg.FPS) / 1000.0, 0.1)   # clamp long stalls
             self.handle_events()
@@ -277,12 +339,18 @@ class Game:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.quit()
+            elif self._splash_timer > 0:
+                if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
+                    self._splash_timer = 0.0
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     self._handle_escape()
-                elif event.key == pygame.K_SPACE and self.state == "playing":
+                elif event.key == pygame.K_SPACE and self._can_click():
                     self.do_click()
-                elif event.key in (pygame.K_o, pygame.K_a) and self.state == "playing":
+                elif event.key in (pygame.K_UP, pygame.K_DOWN) and self.progress.open:
+                    self.progress.scroll_by(-1 if event.key == pygame.K_UP else 1)
+                elif (event.key in (pygame.K_o, pygame.K_a) and self._can_click()
+                      and not self.ohio_event.is_buff_active):
                     self.ohio_event.spawn()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self._handle_click(event.pos)
@@ -299,14 +367,21 @@ class Game:
                         self.set_sfx_volume(value)
             elif event.type == pygame.MOUSEWHEEL and self.state == "playing":
                 mx = pygame.mouse.get_pos()[0]
-                if mx >= cfg.SHOP_PANEL_X:
+                if self.progress.open:
+                    self.progress.scroll_by(-event.y)
+                elif mx >= cfg.SHOP_PANEL_X:
                     self.shop.scroll_by(-event.y * cfg.SHOP_SCROLL_STEP)
                 elif mx >= cfg.COLLECTION_PANEL_X:
                     self.collection.scroll_by(-event.y * cfg.COLLECTION_SCROLL_STEP)
 
     def _handle_escape(self):
         if self.state == "playing":
-            self.exit_to_menu()
+            if self.progress.open:
+                self.progress.open = False
+            elif self._ascension_timer > 0:
+                self._ascension_timer = 0
+            else:
+                self.exit_to_menu()
         elif self.state == "welcome_back":
             self._collect_welcome_back()
         elif self.state == "menu":
@@ -349,6 +424,15 @@ class Game:
             if self.welcome_back_menu.hit_test(pos) == "collect":
                 self._collect_welcome_back()
         elif self.state == "playing":
+            if self.progress.open:
+                if self.progress.close.collidepoint(pos):
+                    self.progress.open = False
+                return
+            if self._ascension_timer > 0:
+                return
+            if self.progress.button.collidepoint(pos):
+                self.progress.open = True
+                return
             if self.ohio_event.contains(pos) and self.ohio_event.on_click(pos):
                 if self.ohio_event.is_buff_active:
                     self.do_click(pos)
@@ -358,15 +442,21 @@ class Game:
             else:
                 tab = self.shop.tab_at(pos)
                 if tab is not None:
+                    if tab != 1 and self.shop.preview_index is not None:
+                        self._resume_phonk()
                     self.shop.active_tab = tab
                 else:
                     index = self.shop.index_at(pos)
                     if index is not None:
-                        self.buy_active_tab(index)
+                        if self.shop.active_tab == 1 and self.shop.preview_rect(index).collidepoint(pos):
+                            self._preview_phonk(index)
+                        else:
+                            self.buy_active_tab(index)
 
     def _collect_welcome_back(self):
         self._welcome_back = None
         self.state = "playing"
+        self._save()
 
     def quit(self):
         if self.state in ("playing", "welcome_back"):
@@ -386,15 +476,27 @@ class Game:
         self.gains.add(gain, pos=pos)
         self._check_achievements()
 
+    def _can_click(self):
+        return self.state == "playing" and not self.progress.open and self._ascension_timer <= 0
+
     def buy_active_tab(self, index):
         """Attempt to buy row `index` of the shop's currently active tab."""
         tab = self.shop.active_tab
         if tab == 0:
             bought = self.generators.buy(index, self.economy)
         elif tab == 1:
+            if self.phonks.owned[index]:
+                self._select_phonk(index)
+                return
             bought = self.phonks.buy(index, self.economy)
         elif tab == 2:
+            if self.ego_poses.owned[index]:
+                equipped = self.ego_poses.equipped
+                self.ego_poses.equipped = None if equipped == index else index
+                return
             bought = self.ego_poses.buy(index, self.economy)
+            if bought:
+                self.ego_poses.equipped = index
         elif tab == 3:
             bought = self.mewing.buy(index, self.economy)
         elif tab == 4:
@@ -406,6 +508,7 @@ class Game:
                 if bought:
                     self.button.rainbow = self.prestige.is_goat
                     self.hud.bump()
+                    self._ascension_timer = 1.8
             else:
                 bought = False
         else:
@@ -415,14 +518,22 @@ class Game:
             self.economy.recalculate(self.generators, self.mewing, self.phonks, self.ego_poses, self.prestige)
             self.shop.flash(index)
             if tab == 1:
-                self._play_phonk(PHONK_DEFS[index].file)
+                self._select_phonk(index)
             self._check_achievements()
+            if tab == 5:
+                self._save()
 
     # -- update -------------------------------------------------------
     def update(self, dt):
+        self._splash_timer = max(0.0, self._splash_timer - dt)
         if self.state != "playing":
             return
 
+        self._ascension_timer = max(0.0, self._ascension_timer - dt)
+        if self._preview_timer > 0:
+            self._preview_timer -= dt
+            if self._preview_timer <= 0:
+                self._resume_phonk()
         if self.ohio_event.is_buff_active:
             self._rgb_time += dt
         self.ohio_event.update(dt)
@@ -433,9 +544,14 @@ class Game:
         self.gains.update(dt)
         self.hud.update(dt)
         self.shop.update(dt)
-        self.toast.update(dt)
+        self.collection.update(dt)
+        if not self.progress.open and self._ascension_timer <= 0:
+            self.toast.update(dt)
 
-        self._check_achievements()
+        self._achievement_timer += dt
+        if self._achievement_timer >= 0.25:
+            self._achievement_timer %= 0.25
+            self._check_achievements()
 
         self._save_timer += dt
         if self._save_timer >= cfg.SAVE_INTERVAL_SECONDS:
@@ -445,7 +561,14 @@ class Game:
     # -- draw ---------------------------------------------------------
     def draw(self):
         s = self.screen
-        if self.state == "menu":
+        if self._splash_timer > 0:
+            s.blit(make_rgb_gradient(cfg.WINDOW_SIZE, 1.5 - self._splash_timer), (0, 0))
+            cx, cy = s.get_rect().center
+            if self._splash_goat is not None:
+                s.blit(self._splash_goat, self._splash_goat.get_rect(center=(cx, cy - 55)))
+            draw_outlined_text(s, cfg.WINDOW_TITLE.upper(), self.main_menu.title_font,
+                               cfg.HUD_COLOR, center=(cx, cy + 90))
+        elif self.state == "menu":
             self.main_menu.draw(s)
         elif self.state == "slots":
             self.slots_menu.draw(s, self._slots_cache)
@@ -458,11 +581,16 @@ class Game:
                                          self._welcome_back["elapsed"])
         elif self.state == "playing":
             if self.ohio_event.is_buff_active:
-                s.blit(make_rgb_gradient(cfg.WINDOW_SIZE, self._rgb_time), (0, 0))
+                s.blit(make_rgb_gradient(self._ohio_background.get_size(), self._rgb_time,
+                                         dest=self._ohio_background), (0, 0))
             else:
                 s.blit(self.background, (0, 0))
             self.glow.draw(s, self.button.energy)
             self.button.draw(s)
+            if self.ego_poses.equipped is not None:
+                portrait = self._pose_portraits[self.ego_poses.equipped]
+                if portrait is not None:
+                    s.blit(portrait, portrait.get_rect(bottomright=(cfg.SCENE_WIDTH - 18, 612)))
             self.ohio_event.draw(s)
             self.gains.draw(s)
             self.hud.draw(s, self.economy.aura, self.economy.per_second,
@@ -472,4 +600,10 @@ class Game:
             self.shop.draw(s, self.generators, self.economy,
                             self.phonks, self.ego_poses, self.mewing, self.npc_mode,
                             self.prestige, self.stats)
-            self.toast.draw(s)
+            self.progress.draw_button(s)
+            if self.progress.open:
+                self.progress.draw(s, self.stats, self.achievements)
+            elif self._ascension_timer > 0:
+                self.progress.draw_ascension(s, self.prestige, self._ascension_timer)
+            else:
+                self.toast.draw(s)
