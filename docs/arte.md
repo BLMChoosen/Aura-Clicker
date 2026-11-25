@@ -1,0 +1,21 @@
+# Pixel art do Aura Clicker
+
+Os três atlas foram gerados com o ImageGen integrado. Os sprites foram recortados, limpos e exportados como PNGs transparentes. Os brainrots e as poses usam quadros de 64 × 64 px. O ícone GOAT usa 128 × 128 px. O jogo aplica movimento suave aos sprites e amplia a arte com filtro de vizinho mais próximo.
+
+Os nomes dos arquivos seguem os IDs do catálogo. Os dez brainrots finais trazem personagens criados para o Aura Clicker. Os seis IDs de poses e os dez IDs de brainrots dos saves antigos mantêm as mesmas posições no catálogo.
+
+![Os 20 sprites de brainrots do Aura Clicker](brainrots.png)
+
+## Prompts de geração
+
+### Brainrots 1 a 10
+
+> Sprite atlas for Aura Clicker, original renditions of absurd animal/object mascots. R1: porcelain coffee-cup ballerina pink tutu; stern espresso cup with purple scarf and crossed wooden stirrers; azure shark wearing three red sneakers; lime crocodile fused to a teal cartoon propeller plane. R2: smiling upright brown wooden log with tiny hands and a drum mallet; turquoise elephant-cactus with orange sandals; smiling brown chimp in yellow banana peel; white goose with wings shaped like a copper biplane. R3: beaver with purple bandit mask and amber cowboy hat; mischievous forest tree spirit with bushy green canopy and huge brown feet; empty transparent cell; empty transparent cell. Transparent canvas, square image, exactly 4 columns × 3 rows of equal square virtual cells, each item perfectly centered at the center of its cell and fully contained in central 66% of it, clear wide gutters of pure alpha. No lettering, no badges, no contact shadows, no frames, no grid lines. Read in strict row-major order. Crisp authentic low resolution pixel art, deliberate hard square pixels, vivid limited palettes, dark indigo outlines, 3/4 view, polished original cartoon game asset.
+
+### Brainrots 11 a 20
+
+> Sprite atlas for Aura Clicker original absurd mascots. R1: neon pink roller-skating strawberry with goggles; orange octopus inside a moka pot; emerald iguana gripping a pizza slice as shield; pale blue jellyfish with an umbrella body. R2: gold ferret astronaut with purple helmet and paws on a tiny Saturn ring; turquoise whale with a brass tuba snout; white snowy owl made of pistachio gelato and cone feathers; red crab with a retro cassette player shell. R3: fluffy magenta alpaca cactus with star-shaped flowers; gold goat made of prisms with rainbow horns and dark purple hooves; empty transparent cell; empty transparent cell. Transparent canvas, square image, exactly 4 columns × 3 rows of equal square virtual cells, each item perfectly centered at the center of its cell and fully contained in central 66% of it, clear wide gutters of pure alpha. No lettering, no badges, no contact shadows, no frames, no grid lines. Read in strict row-major order. Crisp authentic low resolution pixel art, deliberate hard square pixels, vivid limited palettes, dark indigo outlines, 3/4 view, polished original cartoon game asset.
+
+### Poses de ego, NPC e GOAT
+
+> Illustration atlas for ten distinct ego poses for Aura Clicker. Same original character with black hair, purple hoodie, pale brown skin, cyan highlights, readable chest-up gesture silhouettes. R1: arms folded and smug grin; fingers tracing defined jawline; sunglasses lowered with two fingers; fingertip touching lips in shush gesture. R2: flexing biceps; elegant raised chin and windblown scarf; two hands doing heart gesture; dramatic over-shoulder glare. R3: violet lightning with arms spread and floating hair; rainbow coronation pose with eyes closed and palms up; NPC sleeping gently with hoodie up and eyes closed cyan moon; crowned golden goat with large prismatic rainbow horns and glowing purple eyes, app icon mascot silhouette. Transparent canvas, square image, exactly 4 columns × 3 rows of equal square virtual cells, each item perfectly centered at the center of its cell and fully contained in central 66% of it, clear wide gutters of pure alpha. No lettering, no badges, no contact shadows, no frames, no grid lines. Read in strict row-major order. Crisp authentic low resolution pixel art, deliberate hard square pixels, vivid limited palettes, dark indigo outlines, 3/4 view, polished original cartoon game asset.

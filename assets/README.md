@@ -1,6 +1,6 @@
 # assets/
 
-Hand-authored game content, loaded at runtime. Source files live here and are
+Game content loaded at runtime. Source files live here and are
 tracked in git; anything *generated* from them (packed atlases, compressed audio,
 `.import` sidecars) is ignored -- see `.gitignore`.
 
@@ -10,5 +10,6 @@ tracked in git; anything *generated* from them (packed atlases, compressed audio
 | `images/` | sprites, icons, backgrounds |
 | `sounds/` | SFX and music |
 
-Add a loader in `aura_clicker/utils/` (e.g. `assets.py` resolving paths relative
-to this folder) when the first real asset lands.
+The game loads transparent PNGs by catalog ID from `images/brainrots/`
+and `images/ego_poses/`. The GOAT icon and NPC portrait are in `images/`.
+See [art prompts](../docs/arte.md) for the source descriptions.
