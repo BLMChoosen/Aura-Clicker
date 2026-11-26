@@ -15,6 +15,13 @@ leaderboard, **SETTINGS** has music/SFX volume sliders.
 * **Left click** the button (or press **SPACE**) to do the six seven.
 * **ESC** returns to the main menu while playing (and saves); quits from the
   main menu.
+* Scroll over the collection or shop to see the rest of the catalog.
+* In **PHONK**, use the triangle for an 8-second preview. Click the track
+  name to buy or select it. Click an owned **EGO** pose to equip or remove it.
+* **Progresso** shows lifetime aura, clicks, time played and achievements.
+* **PRES** shows your current prestige and the next ascension requirement.
+
+[GDD, economy tables and delivery checks](docs/GDD.md)
 
 ## The two memes it's built on
 
@@ -77,7 +84,7 @@ aura_clicker/
   systems/
     economy.py              Economy: aura balance, per-click / per-second
                              (derived from generators + every multiplier below)
-    generators.py           Generators: the 10 Brainrot buildings
+    generators.py           Generators: the 20 Brainrot buildings
     phonks.py                Phonks: one-time upgrades, global % boost to aura/sec
     ego_poses.py             Ego Poses: one-time upgrades, global % boost to aura/click
     mewing.py                 Mewing: per-Brainrot leveling track, boosts one generator
@@ -85,7 +92,8 @@ aura_clicker/
     db.py                      SQLite save slots + settings, offline-earnings calculation
   ui/
     hud.py                  Hud: AURA label, counter, hint line
-    shop.py                 Shop: 5-tab panel (Brainrot/Phonks/Ego Poses/Mewing/NPC Mode)
+    shop.py                 Shop: Brainrot, Phonks, Ego Poses, Mewing, NPC and Prestige
+    progress.py             Lifetime stats, achievements and prestige transitions
     menu.py                 MainMenu / SlotsMenu / SettingsMenu / RankingMenu
   utils/
     easing.py               clamp / smoothstep / lerp  (pure maths)
@@ -96,13 +104,11 @@ tests/test_smoke.py         headless invariant checks
 tools/preview.py            render a few frames to PNG
 ```
 
-## Where it goes next
+## Checks
 
-Done so far: the 10-Brainrot generator panel, global % upgrades (Phonks for
-aura/sec, Ego Poses for aura/click), a per-Brainrot leveling track (Mewing),
-a tiny offline-earnings track (NPC Mode), a main menu with a 4-slot SQLite
-save system, volume settings, and a placeholder aura ranking. Remaining
-obvious Cookie-Clicker directions: number abbreviations (`1.2K`, `3.4M`),
-golden-cookie-style random "aura +10000" bonuses, real SFX, an online
-leaderboard. The structure is set up for it — each is a new module under
-`systems/` (or `ui/`, `effects/`) that hangs off `Game`.
+```text
+pip install -r requirements-dev.txt
+python -m pytest -q
+python -m ruff check
+python tools/preview.py renders
+```
