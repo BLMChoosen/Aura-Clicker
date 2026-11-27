@@ -2,7 +2,7 @@
 
 ``hud``   the AURA counter, label and hint line.
 ``shop``  the generator shop side panel.
-``menu``  main menu, save-slot picker, settings, ranking (placeholder).
+``menu``  main menu, save-slot picker, settings, and the challenge ranking.
 
 Future panels (stats) each get a module here and are drawn by
 :class:`~aura_clicker.app.Game` after the scene.

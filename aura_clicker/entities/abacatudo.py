@@ -4,13 +4,13 @@ Spawns randomly within the scene, floats and gently bounces off screen borders
 with a pulsating aura, and triggers the 2-minute double-clicks buff when clicked.
 """
 import math
-import os
 import random
 
 import pygame
 
 from aura_clicker.config import settings as cfg
-from aura_clicker.utils import asset_path, draw_outlined_text, load_font
+from aura_clicker.utils import draw_outlined_text, load_font
+from aura_clicker.utils.assets import load_image
 
 
 class Abacatudo:
@@ -43,13 +43,9 @@ class Abacatudo:
         self._load_sprite()
 
     def _load_sprite(self):
-        sprite_path = asset_path("images", "abacatudo_pixel.png")
-        if os.path.exists(sprite_path):
-            try:
-                img = pygame.image.load(sprite_path)
-                self._sprite = pygame.transform.smoothscale(img, self.size)
-            except (pygame.error, OSError):
-                self._sprite = None
+        image = load_image("abacatudo_pixel.png")
+        if image is not None:
+            self._sprite = pygame.transform.smoothscale(image, self.size)
 
     def contains(self, point):
         return self.pos.distance_to(point) <= self.radius

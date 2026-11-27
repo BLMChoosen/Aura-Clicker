@@ -1,12 +1,15 @@
-"""Menu screens: main menu, save-slot picker, settings, and the (placeholder)
+"""Menu screens: main menu, save-slot picker, settings, and the SQLite
 ranking board. Each screen owns its own widget rects and exposes a hit-test
 plus a ``draw`` -- :class:`~aura_clicker.app.Game` just dispatches to
 whichever screen is active for the current state.
 """
+from datetime import datetime
+
 import pygame
 
 from aura_clicker.config import settings as cfg
-from aura_clicker.ui.widgets import draw_bevel_button, draw_outlined_text, format_count
+from aura_clicker.systems.challenge import DIFFICULTIES
+from aura_clicker.ui.widgets import draw_bevel_button, draw_outlined_text, fit_text, format_count
 from aura_clicker.utils import clamp, load_font
 from aura_clicker.utils.assets import load_sprite
 
@@ -40,10 +43,12 @@ def _format_duration(seconds):
 
 class MainMenu:
     ITEMS = (
-        ("play", "PLAY"),
+        ("play", "MODO LIVRE"),
+        ("challenge", "DESAFIO T2"),
+        ("difficulty", "DIFICULDADE"),
         ("ranking", "RANKING"),
-        ("settings", "SETTINGS"),
-        ("quit", "QUIT"),
+        ("settings", "AJUSTES"),
+        ("quit", "SAIR"),
     )
 
     def __init__(self):
@@ -52,10 +57,10 @@ class MainMenu:
         self.button_font = load_font(cfg.MENU_BUTTON_FONT_SIZE)
 
         cx = cfg.WINDOW_SIZE[0] // 2
-        top = cfg.WINDOW_SIZE[1] // 2 - 30
-        step = cfg.MENU_BUTTON_HEIGHT + cfg.MENU_BUTTON_GAP
+        top = 237
+        step = 62
         self.buttons = [
-            (action, label, _button_rect(cx, top + i * step))
+            (action, label, _button_rect(cx, top + i * step, h=48))
             for i, (action, label) in enumerate(self.ITEMS)
         ]
 
@@ -249,47 +254,51 @@ class SettingsMenu:
 
 
 class RankingMenu:
-    """Placeholder leaderboard -- no online backend yet, just static rows."""
-
-    PLACEHOLDER = (
-        ("SigmaGrindset", 45_231_890),
-        ("AuraFarmer67", 31_004_552),
-        ("MewingMaster", 18_772_004),
-        ("NPCOverlord", 9_450_120),
-        ("BrainrotBaron", 4_200_069),
-    )
+    """Best SQLite records for the selected difficulty."""
 
     def __init__(self):
         self.title_font = load_font(cfg.MENU_BUTTON_FONT_SIZE)
         self.row_font = load_font(cfg.SHOP_NAME_FONT_SIZE + 4)
-        self.note_font = load_font(cfg.SHOP_DETAIL_FONT_SIZE)
         self.back_font = load_font(cfg.LABEL_FONT_SIZE)
         self.back_rect = pygame.Rect(24, 24, *cfg.MENU_BACK_BUTTON_SIZE)
+        self.tabs = tuple(pygame.Rect(300 + i * 218, 109, 204, 44) for i in range(3))
 
     def hit_test(self, pos):
-        return "back" if self.back_rect.collidepoint(pos) else None
+        if self.back_rect.collidepoint(pos):
+            return "back"
+        return next((preset.id for preset, rect in zip(DIFFICULTIES, self.tabs)
+                     if rect.collidepoint(pos)), None)
 
-    def draw(self, surface):
-        surface.fill(cfg.BACKGROUND_BOTTOM)
+    def draw(self, surface, rows=(), difficulty="medium", error=False):
+        surface.fill(cfg.PANEL_BG_DARK)
         cx = cfg.WINDOW_SIZE[0] // 2
 
-        draw_outlined_text(surface, "AURA RANKING", self.title_font, cfg.HUD_COLOR,
-                            midtop=(cx, 50))
-
-        top = 130
-        for i, (name, score) in enumerate(self.PLACEHOLDER):
-            y = top + i * 42
-            rank = self.row_font.render(f"#{i + 1}", True, cfg.HUD_DIM)
-            surface.blit(rank, rank.get_rect(topleft=(cx - 220, y)))
-            nm = self.row_font.render(name, True, cfg.HUD_COLOR)
-            surface.blit(nm, nm.get_rect(topleft=(cx - 160, y)))
-            sc = self.row_font.render(f"{score:,}", True, cfg.GAIN_TEXT_COLOR)
-            surface.blit(sc, sc.get_rect(topright=(cx + 220, y)))
-
-        note = self.note_font.render(
-            "placeholder data -- online leaderboard coming soon", True, cfg.HUD_DIM)
-        surface.blit(note, note.get_rect(midbottom=(cx, cfg.WINDOW_SIZE[1] - 30)))
-
+        draw_outlined_text(surface, "Ranking do Desafio", self.title_font, cfg.HUD_COLOR,
+                            midtop=(cx, 47))
+        for preset, rect in zip(DIFFICULTIES, self.tabs):
+            active = preset.id == difficulty
+            color = cfg.ACCENT_PURPLE if active else cfg.PANEL_BG_DARK_ALT
+            draw_bevel_button(surface, rect, color, cfg.ACCENT_PURPLE_SHADOW)
+            draw_outlined_text(surface, preset.label, self.row_font, cfg.HUD_COLOR,
+                               center=rect.center)
+        columns = (285, 341, 665, 779)
+        for label, x in zip(("#", "Jogador", "Pontos", "Data e hora"), columns):
+            surface.blit(self.row_font.render(label, True, cfg.COLLECTION_NAME_TEXT), (x, 181))
+        for i, row in enumerate(rows):
+            y = 213 + i * 34
+            pygame.draw.rect(surface, cfg.PANEL_BG_DARK_ALT, (270, y, 700, 31), border_radius=5)
+            stamp = datetime.fromisoformat(row["recorded_at"]).astimezone()
+            name = fit_text(self.row_font, row["player_name"], 306)
+            values = (str(i + 1), name, format_count(row["score"]),
+                      stamp.strftime("%d/%m/%Y %H:%M"))
+            for value, x in zip(values, columns):
+                cell = self.row_font.render(value, True, cfg.HUD_COLOR)
+                surface.blit(cell, cell.get_rect(midleft=(x, y + 15)))
+        if not rows:
+            message = ("Ranking indisponível. Consulte error.log." if error
+                       else "Sem recordes nesta dificuldade.")
+            note = self.row_font.render(message, True, cfg.COLLECTION_NAME_TEXT)
+            surface.blit(note, note.get_rect(center=(cx, 310)))
         _draw_back_button(surface, self.back_rect, self.back_font)
 
 

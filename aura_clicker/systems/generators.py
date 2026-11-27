@@ -22,38 +22,40 @@ class GeneratorDef:
     yield_per_unit: float  # aura/sec added to Economy.per_second per unit
 
 
+# Free Mode prices and yields progress from the least to the most famous.
 GENERATOR_DEFS = (
-    GeneratorDef("ballerina_cappuccina", "Ballerina Cappuccina", 15, 1.13, 0.1),
-    GeneratorDef("cappuccino_assassino", "Cappuccino Assassino", 60, 1.13, 0.5),
-    GeneratorDef("tralalero_tralala", "Tralalero Tralala", 300, 1.14, 2.5),
-    GeneratorDef("bombardino_crocodilo", "Bombardino Crocodilo", 1_400, 1.14, 12),
-    GeneratorDef("tung_tung_tung_sahur", "Tung Tung Tung Sahur", 7_000, 1.15, 60),
-    GeneratorDef("lirili_larila", "Lirilì Larilà", 32_000, 1.15, 300),
-    GeneratorDef("chimpanzini_bananini", "Chimpanzini Bananini", 150_000, 1.16, 1_500),
-    GeneratorDef("bombombini_gusini", "Bombombini Gusini", 700_000, 1.16, 7_500),
-    GeneratorDef("bobrito_bandito", "Bobrito Bandito", 3_200_000, 1.17, 37_000),
-    GeneratorDef("brr_brr_patapim", "Brr Brr Patapim", 15_000_000, 1.17, 180_000),
-    GeneratorDef("fragolina_rotellina", "Fragolina Rotellina", 60_000_000, 1.18, 720_000),
-    GeneratorDef("polpino_mokaccino", "Polpino Mokaccino", 240_000_000, 1.18, 2_800_000),
-    GeneratorDef("iguanino_pizzarino", "Iguanino Pizzarino", 960_000_000, 1.19, 11_000_000),
-    GeneratorDef("medusella_ombrella", "Medusella Ombrella", 3_800_000_000, 1.19, 42_000_000),
-    GeneratorDef("furettino_saturnino", "Furettino Saturnino", 15_000_000_000, 1.20, 160_000_000),
-    GeneratorDef("balenina_tubettina", "Balenina Tubettina", 60_000_000_000, 1.20, 610_000_000),
-    GeneratorDef("gufetto_gelatino", "Gufetto Gelatino", 240_000_000_000, 1.21, 2_300_000_000),
-    GeneratorDef("granchietto_cassetto", "Granchietto Cassetto", 960_000_000_000, 1.21, 8_700_000_000),
-    GeneratorDef("alpacina_fiorentina", "Alpacina Fiorentina", 3_800_000_000_000, 1.22, 33_000_000_000),
-    GeneratorDef("caprino_prismatico", "Caprino Prismatico", 15_000_000_000_000, 1.22, 125_000_000_000),
+    GeneratorDef("caprino_prismatico", "Caprino Prismatico", 15, 1.13, 0.1),
+    GeneratorDef("granchietto_cassetto", "Granchietto Cassetto", 60, 1.13, 0.5),
+    GeneratorDef("gufetto_gelatino", "Gufetto Gelatino", 300, 1.14, 2.5),
+    GeneratorDef("alpacina_fiorentina", "Alpacina Fiorentina", 1_400, 1.14, 12),
+    GeneratorDef("balenina_tubettina", "Balenina Tubettina", 7_000, 1.15, 60),
+    GeneratorDef("furettino_saturnino", "Furettino Saturnino", 32_000, 1.15, 300),
+    GeneratorDef("medusella_ombrella", "Medusella Ombrella", 150_000, 1.16, 1_500),
+    GeneratorDef("iguanino_pizzarino", "Iguanino Pizzarino", 700_000, 1.16, 7_500),
+    GeneratorDef("polpino_mokaccino", "Polpino Mokaccino", 3_200_000, 1.17, 37_000),
+    GeneratorDef("fragolina_rotellina", "Fragolina Rotellina", 15_000_000, 1.17, 180_000),
+    GeneratorDef("bobrito_bandito", "Bobrito Bandito", 60_000_000, 1.18, 720_000),
+    GeneratorDef("bombombini_gusini", "Bombombini Gusini", 240_000_000, 1.18, 2_800_000),
+    GeneratorDef("lirili_larila", "Lirilì Larilà", 960_000_000, 1.19, 11_000_000),
+    GeneratorDef("chimpanzini_bananini", "Chimpanzini Bananini", 3_800_000_000, 1.19, 42_000_000),
+    GeneratorDef("cappuccino_assassino", "Cappuccino Assassino", 15_000_000_000, 1.20, 160_000_000),
+    GeneratorDef("brr_brr_patapim", "Brr Brr Patapim", 60_000_000_000, 1.20, 610_000_000),
+    GeneratorDef("bombardino_crocodilo", "Bombardino Crocodilo", 240_000_000_000, 1.21, 2_300_000_000),
+    GeneratorDef("ballerina_cappuccina", "Ballerina Cappuccina", 960_000_000_000, 1.21, 8_700_000_000),
+    GeneratorDef("tralalero_tralala", "Tralalero Tralala", 3_800_000_000_000, 1.22, 33_000_000_000),
+    GeneratorDef("tung_tung_tung_sahur", "Tung Tung Tung Sahur", 15_000_000_000_000, 1.22, 125_000_000_000),
 )
 
 
 class Generators:
     """Owned counts + cost/afford/buy logic. No draw code (see ui/shop.py)."""
 
-    def __init__(self):
-        self.owned = [0] * len(GENERATOR_DEFS)
+    def __init__(self, definitions=GENERATOR_DEFS):
+        self.definitions = definitions
+        self.owned = [0] * len(self.definitions)
 
     def cost(self, index):
-        d = GENERATOR_DEFS[index]
+        d = self.definitions[index]
         try:
             price = d.base_cost * d.cost_growth ** self.owned[index]
         except OverflowError:

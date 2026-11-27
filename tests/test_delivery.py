@@ -27,6 +27,47 @@ from aura_clicker.systems.phonks import PHONK_DEFS
 from aura_clicker.utils import asset_path
 
 
+def test_free_mode_brainrots_follow_ascending_fame_and_prices():
+    assert [item.id for item in GENERATOR_DEFS] == [
+        "caprino_prismatico", "granchietto_cassetto", "gufetto_gelatino",
+        "alpacina_fiorentina", "balenina_tubettina", "furettino_saturnino",
+        "medusella_ombrella", "iguanino_pizzarino", "polpino_mokaccino",
+        "fragolina_rotellina", "bobrito_bandito", "bombombini_gusini",
+        "lirili_larila", "chimpanzini_bananini", "cappuccino_assassino",
+        "brr_brr_patapim", "bombardino_crocodilo", "ballerina_cappuccina",
+        "tralalero_tralala", "tung_tung_tung_sahur",
+    ]
+    prices = [item.base_cost for item in GENERATOR_DEFS]
+    assert prices == sorted(set(prices))
+
+
+def test_legacy_brainrot_inventory_and_mewing_keep_character_ids(tmp_path):
+    path = tmp_path / "legacy-order.sqlite"
+    db.save_slot(path, 0, Economy(), Generators(), Phonks(), EgoPoses(), Mewing(), NpcMode())
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("UPDATE slots SET generators_owned = ?, mewing_levels = ?",
+                     ("[3,0,7,0,9]", "[2,0,1,0,5]"))
+        conn.commit()
+
+    def inventory(data, column):
+        return {item.id: count for item, count in zip(GENERATOR_DEFS, data[column]) if count}
+
+    data = db.load_slot(path, 0)
+    assert inventory(data, "generators_owned") == {
+        "ballerina_cappuccina": 3, "tralalero_tralala": 7, "tung_tung_tung_sahur": 9,
+    }
+    assert inventory(data, "mewing_levels") == {
+        "ballerina_cappuccina": 2, "tralalero_tralala": 1, "tung_tung_tung_sahur": 5,
+    }
+    generators, mewing = Generators(), Mewing()
+    generators.owned = data["generators_owned"]
+    mewing.levels = data["mewing_levels"]
+    db.save_slot(path, 0, Economy(), generators, Phonks(), EgoPoses(), mewing, NpcMode())
+    reloaded = db.load_slot(path, 0)
+    assert reloaded["generators_owned"] == generators.owned
+    assert reloaded["mewing_levels"] == mewing.levels
+
+
 def test_catalog_has_a_distinct_asset_per_entry():
     for folder, definitions, count in (
         ("brainrots", GENERATOR_DEFS, 20),

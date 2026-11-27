@@ -7,11 +7,30 @@ call opens a short-lived connection, does its work, and closes it. That keeps
 it trivial to point at a throwaway path in tests (see ``conftest``/tests).
 """
 import json
+import logging
 import math
 import sqlite3
 import time
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
 
 from aura_clicker.config import settings as cfg
+from aura_clicker.systems.challenge import DIFFICULTIES
+from aura_clicker.systems.generators import GENERATOR_DEFS
+
+logger = logging.getLogger(__name__)
+
+_CATALOG_IDS = tuple(item.id for item in GENERATOR_DEFS)
+# SQLite slots used positional arrays before the display catalog was reordered.
+# Keep these positions stable on disk. New generators must be appended here.
+_SAVED_GENERATOR_IDS = (
+    "ballerina_cappuccina", "cappuccino_assassino", "tralalero_tralala",
+    "bombardino_crocodilo", "tung_tung_tung_sahur", "lirili_larila",
+    "chimpanzini_bananini", "bombombini_gusini", "bobrito_bandito", "brr_brr_patapim",
+    "fragolina_rotellina", "polpino_mokaccino", "iguanino_pizzarino",
+    "medusella_ombrella", "furettino_saturnino", "balenina_tubettina",
+    "gufetto_gelatino", "granchietto_cassetto", "alpacina_fiorentina", "caprino_prismatico",
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS slots (
@@ -38,12 +57,31 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ranking (
+    attempt_id TEXT PRIMARY KEY,
+    player_name TEXT NOT NULL,
+    score INTEGER NOT NULL CHECK (score >= 0),
+    difficulty TEXT NOT NULL CHECK (difficulty IN ('easy', 'medium', 'hard')),
+    recorded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ranking_best
+    ON ranking (difficulty, score DESC, recorded_at);
 """
 
 
-def _connect(db_path):
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
+@contextmanager
+def _connection(db_path):
+    try:
+        with closing(sqlite3.connect(db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            _initialize(conn)
+            yield conn
+    except sqlite3.Error:
+        logger.exception("Falha de acesso ao SQLite (%s)", db_path)
+        raise
+
+
+def _initialize(conn):
     conn.executescript(_SCHEMA)
     cursor = conn.execute("PRAGMA table_info(slots)")
     cols = {row["name"] for row in cursor.fetchall()}
@@ -72,7 +110,6 @@ def _connect(db_path):
         conn.execute("ALTER TABLE slots ADD COLUMN equipped_pose TEXT")
     if "ohio_spawn_remaining" not in cols:
         conn.execute("ALTER TABLE slots ADD COLUMN ohio_spawn_remaining REAL NOT NULL DEFAULT 0.0")
-    return conn
 
 
 def _safe_int(value, default=0):
@@ -102,6 +139,11 @@ def _sqlite_int(value):
     return value if -(2**63) <= value < 2**63 else str(value).encode("ascii")
 
 
+def _generator_values(values, source_ids, destination_ids):
+    by_id = dict(zip(source_ids, values))
+    return [_safe_int(by_id.get(item_id)) for item_id in destination_ids]
+
+
 def _row_to_dict(row):
     keys = row.keys()
     ach_raw = row["achievements"] if "achievements" in keys else "[]"
@@ -115,10 +157,12 @@ def _row_to_dict(row):
         "per_second_at_save": _safe_float(row["per_second_at_save"]),
         "saved_at": _safe_float(row["saved_at"]),
         "created_at": _safe_float(row["created_at"]),
-        "generators_owned": [_safe_int(v) for v in json.loads(row["generators_owned"])],
+        "generators_owned": _generator_values(
+            json.loads(row["generators_owned"]), _SAVED_GENERATOR_IDS, _CATALOG_IDS),
         "phonks_owned": list(json.loads(row["phonks_owned"])),
         "ego_poses_owned": list(json.loads(row["ego_poses_owned"])),
-        "mewing_levels": [_safe_int(v) for v in json.loads(row["mewing_levels"])],
+        "mewing_levels": _generator_values(
+            json.loads(row["mewing_levels"]), _SAVED_GENERATOR_IDS, _CATALOG_IDS),
         "npc_mode_tier": _safe_int(row["npc_mode_tier"]),
         "ohio_buff_remaining": _safe_float(row["ohio_buff_remaining"]) if "ohio_buff_remaining" in keys else 0.0,
         "ohio_cooldown_remaining": _safe_float(row["ohio_cooldown_remaining"]) if "ohio_cooldown_remaining" in keys else 0.0,
@@ -135,34 +179,28 @@ def _row_to_dict(row):
 
 def list_slots(db_path):
     """Return ``{slot_id: slot_dict_or_None}`` for every slot 0..SAVE_SLOT_COUNT-1."""
-    conn = _connect(db_path)
-    try:
+    with _connection(db_path) as conn:
         rows = {row["slot_id"]: _row_to_dict(row) for row in conn.execute("SELECT * FROM slots")}
-    finally:
-        conn.close()
     return {i: rows.get(i) for i in range(cfg.SAVE_SLOT_COUNT)}
 
 
 def load_slot(db_path, slot_id):
     """Return the slot's saved dict, or None if it's empty/corrupt."""
-    conn = _connect(db_path)
-    try:
+    with _connection(db_path) as conn:
         row = conn.execute("SELECT * FROM slots WHERE slot_id = ?", (slot_id,)).fetchone()
-    finally:
-        conn.close()
     if row is None:
         return None
     try:
         return _row_to_dict(row)
-    except (TypeError, ValueError, json.JSONDecodeError):
+    except (TypeError, ValueError):
+        logger.exception("Dados inválidos no slot %d", slot_id)
         return None
 
 
 def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, npc_mode,
               ohio_event=None, stats=None, prestige=None, achievements=None):
     """Upsert slot `slot_id` from the live system objects."""
-    conn = _connect(db_path)
-    try:
+    with _connection(db_path) as conn:
         existing = conn.execute(
             "SELECT created_at FROM slots WHERE slot_id = ?", (slot_id,)).fetchone()
         created_at = existing["created_at"] if existing is not None else time.time()
@@ -177,6 +215,8 @@ def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, 
 
         p_tier = prestige.tier if prestige is not None else 0
         ach_json = json.dumps(list(achievements.unlocked)) if achievements is not None else "[]"
+        saved_owned = _generator_values(generators.owned, _CATALOG_IDS, _SAVED_GENERATOR_IDS)
+        saved_mewing = _generator_values(mewing.levels, _CATALOG_IDS, _SAVED_GENERATOR_IDS)
 
         conn.execute(
             """INSERT INTO slots
@@ -207,33 +247,25 @@ def save_slot(db_path, slot_id, economy, generators, phonks, ego_poses, mewing, 
                    equipped_pose=excluded.equipped_pose""",
             (
                 slot_id, _sqlite_int(economy.aura), economy.per_second, time.time(), created_at,
-                json.dumps(list(generators.owned)), json.dumps(list(phonks.owned)),
-                json.dumps(list(ego_poses.owned)), json.dumps(list(mewing.levels)),
+                json.dumps(saved_owned), json.dumps(list(phonks.owned)),
+                json.dumps(list(ego_poses.owned)), json.dumps(saved_mewing),
                 npc_mode.tier, ohio_buff, ohio_cooldown,
                 _sqlite_int(total_clicks), _sqlite_int(total_aura), time_played,
                 p_tier, ach_json, phonks.selected_id, ego_poses.equipped_id, ohio_spawn,
             ),
         )
         conn.commit()
-    finally:
-        conn.close()
 
 
 def delete_slot(db_path, slot_id):
-    conn = _connect(db_path)
-    try:
+    with _connection(db_path) as conn:
         conn.execute("DELETE FROM slots WHERE slot_id = ?", (slot_id,))
         conn.commit()
-    finally:
-        conn.close()
 
 
 def get_setting(db_path, key, default=None):
-    conn = _connect(db_path)
-    try:
+    with _connection(db_path) as conn:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
-    finally:
-        conn.close()
     return row["value"] if row is not None else default
 
 
@@ -242,16 +274,40 @@ def get_setting_float(db_path, key, default=0.0):
 
 
 def set_setting(db_path, key, value):
-    conn = _connect(db_path)
-    try:
+    with _connection(db_path) as conn:
         conn.execute(
             """INSERT INTO settings (key, value) VALUES (?, ?)
                ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
             (key, str(value)),
         )
         conn.commit()
-    finally:
-        conn.close()
+
+
+def record_score(db_path, attempt_id, player_name, difficulty, score):
+    """Store a completed attempt exactly once, including on retry."""
+    if difficulty not in {preset.id for preset in DIFFICULTIES} or type(score) is not int or score < 0:
+        logger.warning("Registro de ranking inválido")
+        raise ValueError("Dificuldade ou pontuação inválida")
+    timestamp = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    with _connection(db_path) as conn:
+        conn.execute(
+            """INSERT INTO ranking (attempt_id, player_name, score, difficulty, recorded_at)
+               VALUES (?, ?, ?, ?, ?) ON CONFLICT(attempt_id) DO NOTHING""",
+            (attempt_id, player_name, score, difficulty, timestamp),
+        )
+        conn.commit()
+
+
+def list_scores(db_path, difficulty):
+    """Read the ten highest scores, favoring the earliest record on ties."""
+    with _connection(db_path) as conn:
+        rows = conn.execute(
+            """SELECT player_name, score, difficulty, recorded_at
+               FROM ranking WHERE difficulty = ?
+               ORDER BY score DESC, recorded_at, rowid LIMIT 10""",
+            (difficulty,),
+        )
+        return [dict(row) for row in rows]
 
 
 def apply_offline_earnings(data, economy, npc_mode, stats=None):

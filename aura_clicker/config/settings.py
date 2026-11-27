@@ -4,6 +4,9 @@ Everything you'd want to tweak lives here. Nothing in this file has side effects
 so it is safe to import from anywhere.
 """
 import math
+import os
+import sys
+from pathlib import Path
 
 # --- window ----------------------------------------------------------------
 SCENE_WIDTH = 720              # width of the original click scene; button/HUD
@@ -171,6 +174,9 @@ SHOP_SCROLLBAR_WIDTH = 4
 
 # --- save / persistence -------------------------------------------------
 DB_PATH = "aura_clicker.db"
+if getattr(sys, "frozen", False):
+    profile = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    DB_PATH = str(profile / "Aura Clicker" / "aura_clicker.db")
 SAVE_SLOT_COUNT = 4
 SAVE_INTERVAL_SECONDS = 30.0
 

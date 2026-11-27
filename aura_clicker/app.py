@@ -8,6 +8,9 @@ every subsystem. A small state machine drives which screen is active:
 Controls while playing:  left click the button (or press SPACE) to do the six
 seven.  ESC returns to the main menu (and saves). ESC at the main menu quits.
 """
+import logging
+import sqlite3
+
 import pygame
 
 from aura_clicker.config import settings as cfg
@@ -26,8 +29,8 @@ from aura_clicker.systems import (
     Stats,
     db,
 )
+from aura_clicker.systems.challenge import DIFFICULTIES, Challenge, player_name
 from aura_clicker.systems.ego_poses import EGO_POSE_DEFS
-from aura_clicker.systems.generators import GENERATOR_DEFS
 from aura_clicker.systems.npc_mode import NPC_TIER_DEFS
 from aura_clicker.systems.phonks import PHONK_DEFS
 from aura_clicker.ui import (
@@ -40,6 +43,7 @@ from aura_clicker.ui import (
     SlotsMenu,
     WelcomeBackMenu,
 )
+from aura_clicker.ui.challenge import ChallengeScreen
 from aura_clicker.ui.progress import ProgressPanel
 from aura_clicker.ui.toast import AchievementToast
 from aura_clicker.ui.widgets import draw_outlined_text
@@ -50,6 +54,8 @@ from aura_clicker.utils import (
     make_vertical_gradient,
 )
 from aura_clicker.utils.assets import load_sprite
+
+logger = logging.getLogger(__name__)
 
 
 def _fit(values, size, fill):
@@ -98,6 +104,16 @@ class Game:
         self.settings_menu = SettingsMenu()
         self.ranking_menu = RankingMenu()
         self.welcome_back_menu = WelcomeBackMenu()
+        self.challenge_screen = ChallengeScreen()
+        self.challenge = None
+        self.difficulty = DIFFICULTIES[1]
+        self.challenge_name = ""
+        self.setup_message = ""
+        self.record_status = ""
+        self.record_saved = False
+        self.ranking_difficulty = self.difficulty.id
+        self.ranking_rows = []
+        self.ranking_error = False
 
         # -- scene --------------------------------------------------------
         h = cfg.WINDOW_SIZE[1]
@@ -185,7 +201,7 @@ class Game:
             return
 
         self.economy.aura = data["aura"]
-        self.generators.owned = _fit(data["generators_owned"], len(GENERATOR_DEFS), 0)
+        self.generators.owned = data["generators_owned"]
         self.phonks.owned = _fit(data["phonks_owned"], len(PHONK_DEFS), False)
         self.ego_poses.owned = _fit(data["ego_poses_owned"], len(EGO_POSE_DEFS), False)
         self.ego_poses.equipped = next(
@@ -193,7 +209,7 @@ class Game:
              if self.ego_poses.owned[i] and pose.id == data.get("equipped_pose")),
             None,
         )
-        self.mewing.levels = _fit(data["mewing_levels"], len(GENERATOR_DEFS), 0)
+        self.mewing.levels = data["mewing_levels"]
         self.npc_mode.tier = max(0, min(data["npc_mode_tier"], len(NPC_TIER_DEFS)))
 
         # Lifetime stats & prestige
@@ -289,7 +305,8 @@ class Game:
             pygame.mixer.music.load(asset_path("sounds", "Musics", filename))
             pygame.mixer.music.set_volume(self.music_volume)
             pygame.mixer.music.play(loops=loops)
-        except pygame.error:
+        except (OSError, pygame.error):
+            logger.exception("Falha ao carregar ou reproduzir áudio: %s", filename)
             return False
         return True
 
@@ -324,16 +341,129 @@ class Game:
         while (ach := self.achievements.pop_recent()) is not None:
             self.toast.show(ach)
 
+    # -- ranked T2 challenge ---------------------------------------------
+    def _open_challenge_setup(self):
+        self.setup_message = ""
+        self.state = "challenge_setup"
+        pygame.key.set_text_input_rect(self.challenge_screen.name_box)
+        pygame.key.start_text_input()
+
+    def _start_challenge(self):
+        if not self.challenge_name.strip():
+            self.setup_message = "Digite seu nome para iniciar."
+            return
+        pygame.key.stop_text_input()
+        self.challenge = Challenge(self.challenge_name, self.difficulty)
+        self.challenge_screen.reset()
+        self.record_status = ""
+        self.record_saved = False
+        self.state = "challenge"
+        logger.info("Desafio iniciado | dificuldade=%s", self.difficulty.id)
+
+    def _open_ranking(self, difficulty):
+        self.ranking_difficulty = difficulty
+        self.state = "ranking"
+        try:
+            self.ranking_rows = db.list_scores(self.db_path, difficulty)
+            self.ranking_error = False
+        except sqlite3.Error:
+            self.ranking_rows = []
+            self.ranking_error = True
+
+    def _submit_record(self):
+        run = self.challenge
+        try:
+            db.record_score(self.db_path, run.attempt_id, run.name, run.difficulty.id, run.score)
+        except sqlite3.Error:
+            self.record_status = "Falha ao salvar o recorde. Consulte error.log."
+        else:
+            self.record_saved = True
+            self.record_status = "Recorde registrado no ranking."
+            logger.info("Recorde registrado | dificuldade=%s pontos=%d", run.difficulty.id, run.score)
+
+    def _challenge_phase_changed(self, previous):
+        phase = self.challenge.phase
+        if phase == previous:
+            return
+        logger.info("Desafio | %s -> %s", previous, phase)
+        if phase == "ohio":
+            self._play_music(cfg.OHIO_MUSIC_FILE)
+        elif phase in ("won", "lost"):
+            if pygame.mixer.get_init():
+                pygame.mixer.music.stop()
+            if phase == "won":
+                self._submit_record()
+
+    def _leave_challenge(self):
+        if self.challenge.phase not in ("won", "lost"):
+            logger.info("Desafio abandonado | fase=%s", self.challenge.phase)
+        if pygame.mixer.get_init():
+            pygame.mixer.music.stop()
+        self.challenge = None
+        self.state = "menu"
+
+    def _advance_challenge_screen(self):
+        phase = self.challenge.phase
+        if phase == "briefing":
+            self.challenge.start_ohio()
+            self._challenge_phase_changed(phase)
+        elif phase == "lost":
+            self._start_challenge()
+        elif phase == "won":
+            self._open_ranking(self.challenge.difficulty.id)
+
+    def _challenge_action(self, pos=None):
+        run = self.challenge
+        phase = run.phase
+        if phase == "farm":
+            if pos is None or self.challenge_screen.button.contains(pos):
+                self.challenge_screen.button.click()
+                run.farm_click()
+            else:
+                for index, rect in enumerate(self.challenge_screen.rows):
+                    if rect.collidepoint(pos):
+                        run.buy_generator(index)
+                        break
+        elif phase == "ohio":
+            run.hit(pos if pos is not None else self.challenge_screen.cursor)
+        self._challenge_phase_changed(phase)
+
+    def _challenge_key(self, key):
+        if self.state == "challenge_setup":
+            if key == pygame.K_BACKSPACE:
+                self.challenge_name = self.challenge_name[:-1]
+            elif key == pygame.K_RETURN:
+                self._start_challenge()
+        elif key == pygame.K_SPACE:
+            if self.challenge.phase == "ohio":
+                self.challenge_screen.show_cursor = True
+            self._challenge_action()
+        elif key == pygame.K_RETURN:
+            self._advance_challenge_screen()
+
     # -- main loop ------------------------------------------------------
     def run(self):
         self._splash_timer = 1.5
         while self.running:
-            dt = min(self.clock.tick(cfg.FPS) / 1000.0, 0.1)   # clamp long stalls
-            self.handle_events()
-            self.update(dt)
+            self._frame(self.clock.tick(cfg.FPS) / 1000.0)
             self.draw()
             pygame.display.flip()
         pygame.quit()
+
+    def _frame(self, dt):
+        run = self.challenge if self.state == "challenge" else None
+        if run is not None and run.phase in ("farm", "ohio") and dt >= run.remaining:
+            # A frame that crosses the deadline may not accept a late hit.
+            self.update(dt)
+            self.handle_events()
+            return
+        previous_phase = run.phase if run is not None else None
+        self.handle_events()
+        if self.state != "challenge":
+            self.update(min(dt, 0.1))
+        elif self.challenge is run and run.phase == previous_phase:
+            # Resolve input against the last drawn positions before moving targets.
+            self.update(dt)
 
     def handle_events(self):
         for event in pygame.event.get():
@@ -345,6 +475,8 @@ class Game:
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     self._handle_escape()
+                elif self.state in ("challenge_setup", "challenge"):
+                    self._challenge_key(event.key)
                 elif event.key == pygame.K_SPACE and self._can_click():
                     self.do_click()
                 elif event.key in (pygame.K_UP, pygame.K_DOWN) and self.progress.open:
@@ -352,6 +484,9 @@ class Game:
                 elif (event.key in (pygame.K_o, pygame.K_a) and self._can_click()
                       and not self.ohio_event.is_buff_active):
                     self.ohio_event.spawn()
+            elif event.type == pygame.TEXTINPUT and self.state == "challenge_setup":
+                self.challenge_name = player_name(self.challenge_name + event.text)
+                self.setup_message = ""
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self._handle_click(event.pos)
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
@@ -384,6 +519,11 @@ class Game:
                 self.exit_to_menu()
         elif self.state == "welcome_back":
             self._collect_welcome_back()
+        elif self.state == "challenge_setup":
+            pygame.key.stop_text_input()
+            self.state = "menu"
+        elif self.state == "challenge":
+            self._leave_challenge()
         elif self.state == "menu":
             self.quit()
         else:
@@ -395,8 +535,10 @@ class Game:
             if action == "play":
                 self._refresh_slots()
                 self.state = "slots"
+            elif action in ("challenge", "difficulty"):
+                self._open_challenge_setup()
             elif action == "ranking":
-                self.state = "ranking"
+                self._open_ranking(self.difficulty.id)
             elif action == "settings":
                 self.state = "settings"
             elif action == "quit":
@@ -418,8 +560,34 @@ class Game:
                 self._persist_settings()
                 self.state = "menu"
         elif self.state == "ranking":
-            if self.ranking_menu.hit_test(pos) == "back":
+            action = self.ranking_menu.hit_test(pos)
+            if action == "back":
                 self.state = "menu"
+            elif action is not None:
+                self._open_ranking(action)
+        elif self.state == "challenge_setup":
+            screen = self.challenge_screen
+            if screen.back.collidepoint(pos):
+                self._handle_escape()
+            elif screen.start.collidepoint(pos):
+                self._start_challenge()
+            else:
+                for preset, rect in zip(DIFFICULTIES, screen.choices):
+                    if rect.collidepoint(pos):
+                        self.difficulty = preset
+                        break
+        elif self.state == "challenge":
+            phase = self.challenge.phase
+            screen = self.challenge_screen
+            if phase in ("farm", "ohio"):
+                self._challenge_action(pos)
+            elif screen.back.collidepoint(pos):
+                self._leave_challenge()
+            elif screen.proceed.collidepoint(pos):
+                self._advance_challenge_screen()
+            elif (phase == "won" and not self.record_saved
+                  and screen.retry.collidepoint(pos)):
+                self._submit_record()
         elif self.state == "welcome_back":
             if self.welcome_back_menu.hit_test(pos) == "collect":
                 self._collect_welcome_back()
@@ -526,6 +694,12 @@ class Game:
     # -- update -------------------------------------------------------
     def update(self, dt):
         self._splash_timer = max(0.0, self._splash_timer - dt)
+        if self.state == "challenge":
+            phase = self.challenge.phase
+            self.challenge.update(dt)
+            self._challenge_phase_changed(phase)
+            self.challenge_screen.update(min(dt, 0.1), self.challenge.phase)
+            return
         if self.state != "playing":
             return
 
@@ -575,7 +749,12 @@ class Game:
         elif self.state == "settings":
             self.settings_menu.draw(s, self.music_volume, self.sfx_volume)
         elif self.state == "ranking":
-            self.ranking_menu.draw(s)
+            self.ranking_menu.draw(s, self.ranking_rows, self.ranking_difficulty, self.ranking_error)
+        elif self.state == "challenge_setup":
+            self.challenge_screen.draw_setup(s, self.challenge_name, self.difficulty, self.setup_message)
+        elif self.state == "challenge":
+            self.challenge_screen.draw(s, self.challenge, self.background,
+                                       self.record_status, self.record_saved)
         elif self.state == "welcome_back":
             self.welcome_back_menu.draw(s, self._welcome_back["credited"],
                                          self._welcome_back["elapsed"])

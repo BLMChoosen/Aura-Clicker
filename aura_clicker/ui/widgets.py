@@ -61,6 +61,15 @@ def draw_outlined_text(surface, text, font, fg, outline_color=None, outline_widt
         raise ValueError("draw_outlined_text needs exactly one anchor kwarg")
     combined = render_outlined_text(text, font, fg, outline_color, outline_width)
     surface.blit(combined, combined.get_rect(**anchor))
+def fit_text(font, text, width):
+    """Keep a label inside its column, including the truncation marker."""
+    if font.size(text)[0] <= width:
+        return text
+    while text and font.size(text + "…")[0] > width:
+        text = text[:-1]
+    return text + "…"
+
+
 def format_count(value):
     """Compact large economy figures for narrow panels."""
     if value < 10_000:

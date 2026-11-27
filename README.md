@@ -8,9 +8,10 @@ pip install -r requirements.txt
   python main.py
 ```
 
-Start on the main menu: **PLAY** opens the 4 save-slot picker (continue an
-existing slot or start a new one), **RANKING** shows a placeholder aura
-leaderboard, **SETTINGS** has music/SFX volume sliders.
+Start on the main menu. **Desafio T2** opens a timed run through two phases.
+Choose a preset under **Dificuldade**, enter a name, and complete both phases
+to enter the SQLite **Ranking**. **Modo Livre** opens the four save slots.
+**Ajustes** has the music and SFX volume sliders.
 
 * **Left click** the button (or press **SPACE**) to do the six seven.
 * **ESC** returns to the main menu while playing (and saves); quits from the
@@ -21,7 +22,7 @@ leaderboard, **SETTINGS** has music/SFX volume sliders.
 * **Progresso** shows lifetime aura, clicks, time played and achievements.
 * **PRES** shows your current prestige and the next ascension requirement.
 
-[GDD, economy tables and delivery checks](docs/GDD.md)
+[Relatório e manual do Desafio T2](docs/T2.md) · [GDD e economia do Modo Livre](docs/GDD.md)
 
 ## The two memes it's built on
 

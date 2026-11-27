@@ -107,7 +107,7 @@ def test_prestige_multiplier_affects_economy():
     phonks = Phonks()
     ego_poses = EgoPoses()
 
-    generators.owned[0] = 10  # Ballerina Cappuccina: 0.1 yield per unit -> 1.0 APS
+    generators.owned[0] = 10  # Caprino Prismatico: 0.1 yield per unit -> 1.0 APS
 
     # Tier 0 (1.0x)
     p0 = Prestige(tier=0)
