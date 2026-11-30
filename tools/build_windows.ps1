@@ -1,4 +1,7 @@
-param([string]$Python = 'python')
+param(
+    [string]$Python = 'python',
+    [string]$Name = 'Aura Clicker T2'
+)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
@@ -8,7 +11,7 @@ $dist = Join-Path $root 'dist'
 $build = Join-Path $root 'build'
 $buildArgs = @(
     '-m', 'PyInstaller', '--noconfirm', '--onefile', '--windowed', '--noupx',
-    '--name', 'Aura Clicker T2', '--icon', $icon, '--add-data', "${assets}:assets",
+    '--name', $Name, '--icon', $icon, '--add-data', "${assets}:assets",
     '--distpath', $dist, '--workpath', $build, '--specpath', $build, 'main.py'
 )
 

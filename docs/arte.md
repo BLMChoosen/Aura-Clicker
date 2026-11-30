@@ -2,7 +2,7 @@
 
 Os três atlas foram gerados com o ImageGen integrado. Os sprites foram recortados, limpos e exportados como PNGs transparentes. Os brainrots e as poses usam quadros de 64 × 64 px. O ícone GOAT usa 128 × 128 px. O jogo aplica movimento suave aos sprites e amplia a arte com filtro de vizinho mais próximo.
 
-Os nomes dos arquivos seguem os IDs do catálogo. Os dez brainrots finais trazem personagens criados para o Aura Clicker. Os seis IDs de poses e os dez IDs de brainrots dos saves antigos mantêm as mesmas posições no catálogo.
+Os nomes dos arquivos seguem os IDs dos personagens. O segundo lote de arte traz dez brainrots criados para o Aura Clicker. A galeria mostra a ordem de criação. A loja do Modo Livre segue a ordem crescente de fama, e os saves preservam a identidade de cada personagem.
 
 ![Os 20 sprites de brainrots do Aura Clicker](brainrots.png)
 

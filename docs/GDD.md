@@ -46,7 +46,7 @@ O jogo sorteia um cooldown uniforme entre 180 e 300 segundos de jogo ativo. Quan
 
 Cada ascensão avança um tier, zera a aura disponível, as frações da rodada e os geradores ativos. As estatísticas vitalícias, conquistas, níveis Mewing, NPC, faixas e poses adquiridas permanecem no slot. O GOAT exige ter chegado ao tier 4 e cumprido o total de 10 bilhões de aura vitalícia. A ascensão salva imediatamente e o tier 5 ativa o efeito rainbow no 6-7 e no indicador de prestígio.
 
-Após cada reset, o brainrot inicial de 15 aura pode ser recomprado com 8, 3, 2, 1 e 1 cliques, respectivamente. O segundo lote estende a progressão sem alterar os dez custos iniciais. O retorno do primeiro exemplar do novo lote varia de cerca de 83 a 120 segundos de sua produção base, antes de Phonks, Mewing, cliques ou prestígio. Do tier 5 em diante, o custo crescente das cópias e a coleção completa sustentam o jogo após o objetivo principal.
+Após cada reset, o Caprino Prismatico de 15 aura pode ser recomprado com 8, 3, 2, 1 e 1 cliques, respectivamente. A loja e a coleção seguem a ordem crescente de fama. Cada posição mantém o custo, o fator de crescimento e a produção base da sua faixa. O Tung Tung Tung Sahur ocupa a última faixa. Os saves mantêm o inventário e o Mewing associados aos mesmos personagens. Ao carregar a partida, o jogo recalcula a produção conforme os novos rendimentos. Do tier 5 em diante, o custo crescente das cópias e a coleção completa sustentam o jogo após o objetivo principal.
 
 ## Conquistas e platina
 
@@ -87,26 +87,26 @@ O painel **Progresso** mostra aura vitalícia, cliques, tempo de jogo e o progre
 
 | Brainrot | Custo inicial | Fator de preço | Aura/s por unidade |
 | --- | ---: | ---: | ---: |
-| Ballerina Cappuccina | 15 | 1,13 | 0,1 |
-| Cappuccino Assassino | 60 | 1,13 | 0,5 |
-| Tralalero Tralala | 300 | 1,14 | 2,5 |
-| Bombardino Crocodilo | 1.400 | 1,14 | 12 |
-| Tung Tung Tung Sahur | 7.000 | 1,15 | 60 |
-| Lirilì Larilà | 32.000 | 1,15 | 300 |
-| Chimpanzini Bananini | 150.000 | 1,16 | 1.500 |
-| Bombombini Gusini | 700.000 | 1,16 | 7.500 |
-| Bobrito Bandito | 3.200.000 | 1,17 | 37.000 |
-| Brr Brr Patapim | 15.000.000 | 1,17 | 180.000 |
-| Fragolina Rotellina | 60.000.000 | 1,18 | 720.000 |
-| Polpino Mokaccino | 240.000.000 | 1,18 | 2.800.000 |
-| Iguanino Pizzarino | 960.000.000 | 1,19 | 11.000.000 |
-| Medusella Ombrella | 3.800.000.000 | 1,19 | 42.000.000 |
-| Furettino Saturnino | 15.000.000.000 | 1,20 | 160.000.000 |
-| Balenina Tubettina | 60.000.000.000 | 1,20 | 610.000.000 |
-| Gufetto Gelatino | 240.000.000.000 | 1,21 | 2.300.000.000 |
-| Granchietto Cassetto | 960.000.000.000 | 1,21 | 8.700.000.000 |
-| Alpacina Fiorentina | 3.800.000.000.000 | 1,22 | 33.000.000.000 |
-| Caprino Prismatico | 15.000.000.000.000 | 1,22 | 125.000.000.000 |
+| Caprino Prismatico | 15 | 1,13 | 0,1 |
+| Granchietto Cassetto | 60 | 1,13 | 0,5 |
+| Gufetto Gelatino | 300 | 1,14 | 2,5 |
+| Alpacina Fiorentina | 1.400 | 1,14 | 12 |
+| Balenina Tubettina | 7.000 | 1,15 | 60 |
+| Furettino Saturnino | 32.000 | 1,15 | 300 |
+| Medusella Ombrella | 150.000 | 1,16 | 1.500 |
+| Iguanino Pizzarino | 700.000 | 1,16 | 7.500 |
+| Polpino Mokaccino | 3.200.000 | 1,17 | 37.000 |
+| Fragolina Rotellina | 15.000.000 | 1,17 | 180.000 |
+| Bobrito Bandito | 60.000.000 | 1,18 | 720.000 |
+| Bombombini Gusini | 240.000.000 | 1,18 | 2.800.000 |
+| Lirilì Larilà | 960.000.000 | 1,19 | 11.000.000 |
+| Chimpanzini Bananini | 3.800.000.000 | 1,19 | 42.000.000 |
+| Cappuccino Assassino | 15.000.000.000 | 1,20 | 160.000.000 |
+| Brr Brr Patapim | 60.000.000.000 | 1,20 | 610.000.000 |
+| Bombardino Crocodilo | 240.000.000.000 | 1,21 | 2.300.000.000 |
+| Ballerina Cappuccina | 960.000.000.000 | 1,21 | 8.700.000.000 |
+| Tralalero Tralala | 3.800.000.000.000 | 1,22 | 33.000.000.000 |
+| Tung Tung Tung Sahur | 15.000.000.000.000 | 1,22 | 125.000.000.000 |
 
 ### Poses de ego
 
